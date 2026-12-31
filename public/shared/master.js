@@ -74,4 +74,4 @@ export const SCHEMES = {
   kani50: { name: '簡易課税(みなし仕入率50%)', deduct: 50, from: 1989, to: 9999, baseLimit: 50_000_000 },
   exempt: { name: '免税事業者', deduct: 100, from: 0, to: 9999 },
 };
-export const defaultScheme = (y) => (y <= 2026 ? '2wari' : y <= 2028 ? '3wari' : 'kani50');
+export const defaultScheme = (y) => (y <= 2026 ? '2wari' : 'kani50');
