@@ -15,9 +15,6 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
 /* ---------- 状態と通信 ---------- */
 const main = $('#main');
-// 練習モードのデータはこのタブの sessionStorage だけに置き、サーバーへは送らない
-const PRACTICE = 'practice';
-let practice = sessionStorage.getItem(PRACTICE) !== null;
 // 操作ログの指紋の控え。サーバー側の控えとは別に、このブラウザにも残す
 const MARK = 'logMark';
 let mismatch = null;
@@ -34,22 +31,18 @@ async function api(path, body) {
   return data;
 }
 async function saveMark() {
-  if (practice || mismatch) return;
+  if (mismatch) return;
   try { localStorage.setItem(MARK, JSON.stringify({ seq: rows.length, hash: await C.logHash(rows) })); } catch (e) { console.warn(e); }
 }
 /** 控えの時点までの操作ログが変わっていないか確認し、変わっていなければ控えを進める。 */
 async function verifyLog(mark) {
   mismatch = null;
-  if (practice) return;
   for (const m of [backup?.mismatch, backup?.hash && backup, mark]) if (m && !await C.matchesMark(rows, m)) { mismatch = m; return; }
   await saveMark();
 }
-async function load(asPractice = practice) {
+async function load() {
   const mark = JSON.parse(localStorage.getItem(MARK)); // 他のタブの登録と前後しないよう、通信の前に読む
-  const d = asPractice ? { rows: JSON.parse(sessionStorage.getItem(PRACTICE)), backup: null } : await api('/api/log');
-  practice = asPractice;
-  $('#practice').hidden = !practice;
-  document.title = practice ? '【練習】青色帳簿' : '青色帳簿';
+  const d = await api('/api/log');
   rows = d.rows; backup = d.backup; S = C.buildState(rows);
   await verifyLog(mark);
   const years = [...S.years.keys()].sort();
@@ -59,23 +52,10 @@ async function load(asPractice = practice) {
   }
   $('#year').innerHTML = years.map((y) => `<option${Number(y) === year ? ' selected' : ''}>${y}</option>`).join('');
 }
-/** サーバーと同じ検査をして、このタブの中だけに登録する。 */
-function practiceCommit(ops) {
-  const state = C.buildState(rows), at = C.jstNow(), out = [];
-  for (const o of ops) {
-    const { errors, row } = C.prepareOp(state, o);
-    if (errors.length) throw new Error(errors.join('\n'));
-    const full = { seq: rows.length + out.length + 1, at, actor: '練習', ...row };
-    C.applyRow(state, full);
-    out.push(full);
-  }
-  sessionStorage.setItem(PRACTICE, JSON.stringify([...rows, ...out]));
-  return { rows: out };
-}
 /** 操作をまとめて登録する。成功時は登録された行、失敗時は null。 */
 async function commit(ops, message) {
   try {
-    const r = practice ? practiceCommit(ops) : await api('/api/commit', { baseSeq: S.seq, ops });
+    const r = await api('/api/commit', { baseSeq: S.seq, ops });
     for (const x of r.rows) { rows.push(x); C.applyRow(S, x); }
     await saveMark();
     toast(message);
@@ -103,7 +83,7 @@ const alertBox = (m) => dialog(html`<p class="pre">${m}</p>`, { cancel: false })
 function download(name, content, type = 'text/csv;charset=utf-8') {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([content], { type }));
-  a.download = practice ? `練習_${name}` : name; a.click();
+  a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 /** 送信ボタンの二度押しを防ぎつつ処理する */
@@ -152,11 +132,9 @@ async function importFile(content) {
   const st = await C.checkBackup(b);
   if (!st.years.size) throw new Error('ファイルに帳簿のデータがありません');
   const ok = await dialog(html`<h3>取り込みますか</h3><dl><dt>事業者名</dt><dd>${st.settings.businessName}</dd><dt>会計年度</dt><dd>${[...st.years.keys()].sort().join('、')}</dd><dt>仕訳</dt><dd>${C.entriesOf(st).length}件</dd><dt>操作ログ</dt><dd>${b.rows.length}件</dd><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
-    ${practice ? html`<p>練習モードに取り込みます。本番の帳簿は変わりません。</p>` : html`<p>本番の帳簿に取り込みます。取り込んだ後にまとめて消すことはできません。</p>`}`, { ok: '取り込む' });
+    <p>取り込んだ後にまとめて消すことはできません。</p>`, { ok: '取り込む' });
   if (!ok) return;
-  if (practice) {
-    try { sessionStorage.setItem(PRACTICE, JSON.stringify(b.rows)); } catch { throw new Error('データが大きすぎて、練習モードには取り込めません'); }
-  } else await api('/api/import', b);
+  await api('/api/import', b);
   await load();
   toast('取り込みました');
   if (location.hash.replace(/^#\/?/, '')) location.hash = '#/'; else route();
@@ -171,8 +149,7 @@ pages.setup = () => {
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
   <h2>書き出したデータを取り込む</h2><p>「バックアップ」画面で書き出したファイルから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
-  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p>
-  ${!practice && html`<h2>先に試したいとき</h2><p>練習モードなら、本番の帳簿に何も残さずに試せます。</p><p><button data-practice="start">練習モードを始める</button></p>`}`.s;
+  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p>`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
   onSubmit(f, async (d) => {
@@ -194,7 +171,7 @@ function statusBox() {
   ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => m.month).slice(-12).join('、')}</div>`}
   ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${m.month}(月初の取引は${m.deadline}まで)`).join('、')}</div>`}`;
 }
-const backupStale = () => !practice && (!backup || Date.now() - Date.parse(backup.checkedAt) > 3 * 86400000);
+const backupStale = () => !backup || Date.now() - Date.parse(backup.checkedAt) > 3 * 86400000;
 
 pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
@@ -540,7 +517,6 @@ pages.history = (_, q) => {
 };
 
 pages.backup = () => {
-  if (practice) { main.innerHTML = '<h1>バックアップ</h1><p>練習モードのデータはバックアップできません。</p>'; return; }
   const behind = backup ? rows.length - backup.seq : rows.length;
   main.innerHTML = html`<h1>バックアップ</h1>${backupStale() ? html`<div class="note bad">${backup ? '自動バックアップが3日以上確認できていません。Cloudflareの管理画面でCronの実行履歴を確認してください。' : 'バックアップはまだ作成されていません。毎日 3:15 に自動で作成されます。'}</div>` : html`<div class="note ok">自動バックアップは正常です。</div>`}
     <dl><dt>最終確認</dt><dd>${backup ? dt(backup.checkedAt) : '—'}</dd><dt>最終保存</dt><dd>${backup ? dt(backup.savedAt) : '—'}</dd><dt>保存先(Workers KV)</dt><dd>${backup?.key ?? '—'}</dd><dt>未保存の操作</dt><dd>${Math.max(behind, 0)}件</dd></dl>
@@ -550,7 +526,7 @@ pages.backup = () => {
     : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
     <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「全データを書き出す」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
-    <h2>書き出したデータの取り込み</h2><p>取り込めるのは空の帳簿だけです。今の帳簿は上書きされません。内容を確かめるには、<a href="#/practice">練習モード</a>を始め、初期設定の画面でファイルを選びます。</p>`.s;
+    <h2>書き出したデータの取り込み</h2><p>取り込めるのは空の帳簿だけです。今の帳簿は上書きされません。本番に触れずに内容を確かめる方法は、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「3. 復元テスト」にあります。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try { await api('/api/backup', {}); await load(); toast('バックアップしました'); route(); } catch (e) { ev.target.disabled = false; alertBox(e.message); }
@@ -564,26 +540,6 @@ pages.backup = () => {
   const hashBox = $('#hash');
   C.logHash(rows).then((h) => { hashBox.textContent = h; });
 };
-
-/* 練習モード */
-pages.practice = () => {
-  main.innerHTML = html`<h1>練習モード</h1>
-    <p>空の帳簿で、初期設定から仕訳入力、決算までを試せます。本番の帳簿と訂正・削除履歴には何も残りません。</p>
-    <ul><li>練習データはこのタブの中だけにあり、サーバーには保存されません</li><li>「練習を終える」を押すかタブを閉じると、練習データは消えます</li><li>練習中は、画面の右下に赤い表示が出ます。実際の取引は入力しないでください</li></ul>
-    <p><button class="primary" data-practice="${practice ? 'end' : 'start'}">${practice ? '練習を終える' : '練習モードを始める'}</button></p>`.s;
-};
-document.addEventListener('click', async (ev) => {
-  const act = ev.target.closest('[data-practice]')?.dataset.practice;
-  if (!act) return;
-  if (act === 'end' && !await dialog(html`<h3>練習を終えますか</h3><p>練習データは消えます。本番の帳簿に戻ります。</p>`, { ok: '練習を終える' })) return;
-  if (act === 'start') sessionStorage.setItem(PRACTICE, '[]');
-  // 本番の帳簿を読み込めるまでは練習モードのままにし、練習の操作が本番に送られないようにする
-  try { await load(act === 'start'); } catch (e) { alertBox(e.message); return; }
-  if (act === 'end') sessionStorage.removeItem(PRACTICE);
-  draft = null;
-  history.replaceState(null, '', '#/');
-  route(); scrollTo(0, 0);
-});
 
 /* 同梱文書(簡易Markdown) */
 const DOCS = { 'system-overview': 'システム概要書', 'operation-manual': '操作説明書', 'operating-rules': '運用規程', 'backup-restore': 'バックアップ・復元手順' };
@@ -610,9 +566,9 @@ pages.docs = async (name) => {
 };
 
 /* ---------- 画面遷移 ---------- */
-const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], '管理', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類'], ['practice', '練習モード']];
+const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], '管理', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
-function setYear(y) { year = y; if (!practice) localStorage.setItem('year', y); $('#year').value = y; }
+function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
 function menu(open) { $('#top').classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', open); }
 $('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('open')));
