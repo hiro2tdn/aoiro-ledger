@@ -540,7 +540,7 @@ async function checkFile(content) {
   const r = await C.compareBackup(b, (await api('/api/log')).rows); // 他のタブや端末での登録も含めて比べる
   const count = (t) => (t ? `${yen(t.entries)}件(取消 ${yen(t.deleted)}件)` : '—'), end = (t) => (t ? `${yen(t.endD)} / ${yen(t.endC)}` : '—');
   return html`${r.diff
-    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</div>`
+    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</div>`
     : html`<div class="note ok">ファイルは壊れておらず、操作ログ${yen(b.rows.length)}件はすべて今の帳簿と一致しました。</div>`}
     <dl><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
     <div class="scroll"><table><thead><tr><th>年度</th><th class="n">仕訳(ファイル)</th><th class="n">仕訳(今の帳簿)</th><th class="n">期末残高 借方 / 貸方(ファイル)</th><th class="n">期末残高 借方 / 貸方(今の帳簿)</th></tr></thead>
@@ -553,7 +553,7 @@ pages.backup = () => {
     <dl><dt>最終確認</dt><dd>${backup ? dt(backup.checkedAt) : '—'}</dd><dt>最終保存</dt><dd>${backup ? dt(backup.savedAt) : '—'}</dd><dt>保存先(Workers KV)</dt><dd>${backup?.key ?? '—'}</dd><dt>未保存の操作</dt><dd>${Math.max(behind, 0)}件</dd></dl>
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button><button id="dl">全データを書き出す</button></p>
     <h2>改ざんの確認</h2>
-    ${mismatch ? html`<div class="note bad"><p>操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${mismatch.key && html`<p>変わる前のバックアップ: ${mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" id="reset">原因を確認したので警告を解除</button></p></div>`
+    ${mismatch ? html`<div class="note bad"><p>操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${mismatch.key && html`<p>変わる前のバックアップ: ${mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" id="reset">原因を確認したので警告を解除</button></p></div>`
     : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
     <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。手動では「全データを書き出す」を使います。自動保存の設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>
