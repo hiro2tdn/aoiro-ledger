@@ -32,7 +32,9 @@ npm run dev        # http://localhost:8787
    ```
 
 2. `npm run deploy` で公開する。この時点では認証が未設定なので、すべてのアクセスが拒否される
-3. Cloudflareの管理画面で Zero Trust(Freeプラン)を有効にする。無料でも支払い方法の登録が必要。次に Workers & Pages → `aoiro-ledger` → 「Domains」タブで、workers.dev のアドレスに Cloudflare Access を有効にし、許可するメールアドレスを自分だけにする
+3. Cloudflareの管理画面で Zero Trust(Freeプラン)を有効にする。無料でも支払い方法の登録が必要。次に Workers & Pages → `aoiro-ledger` → 「Domains」タブで、workers.dev のアドレスに Cloudflare Access を有効にし、許可するメールアドレスを自分だけにする。続けて、パスキーでログインできるようにする
+   - Zero Trust → Integrations → Identity providers → 「Add an identity provider」で「Passkeys」を追加する
+   - Access controls → Applications → 帳簿のアプリケーションの「Login methods」で「Passkeys」を許可する。パスキーを使えないときのために、ほかのログイン方法も1つ残す
 4. 表示された値と自分のメールアドレスを登録する
 
    ```sh
@@ -42,7 +44,7 @@ npm run dev        # http://localhost:8787
    ```
 
 5. アプリを開いて初期設定をし、管理者メニューの「バックアップ」画面で「今すぐバックアップ」を実行する
-6. ほかの利用者を加えるときは、管理者メニューの「利用者」にメールアドレスを登録し、手順3のAccessのポリシーにも同じアドレスを追加する。利用者ごとに空の帳簿ができ、ほかの人の帳簿は見えない
+6. ほかの利用者を加えるときは、管理者メニューの「利用者」にメールアドレスを登録し、手順3のAccessのポリシーにも同じアドレスを追加する。利用者ごとに空の帳簿ができ、ほかの人の帳簿は見えない。パスキーは、各自がログイン画面で最初に1回登録する
 7. 次の「Google Driveへの自動保存」を設定する
 
 ### Google Driveへの自動保存
