@@ -13,6 +13,7 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.6 "H
 #nav a:hover { background: #e4eaf2; }
 #nav a[aria-current] { background: var(--blue); color: #fff; }
 #nav hr { border: 0; border-top: 1px solid var(--line); margin: 8px; }
+#env { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 6px 14px; border-radius: 6px; background: var(--bad); color: #fff; font-weight: 700; z-index: 5; }
 main { padding: 24px 28px 64px; max-width: 1240px; outline: none; }
 h1 { font-size: 22px; margin: 0 0 16px; line-height: 1.35; }
 h2 { font-size: 17px; margin: 32px 0 10px; }

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "deploy": "wrangler deploy",
+    "deploy:test": "wrangler deploy --env test",
     "migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "migrate:test": "wrangler d1 migrations apply DB --remote --env test",
     "backup:verify": "node scripts/verify-backup.mjs",
     "restore:sql": "node scripts/restore.mjs",
     "test": "node --test test/*.test.mjs"

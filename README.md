@@ -59,6 +59,24 @@ CloudflareのWorkers BuildsでこのリポジトリをWorkerに接続してお�
 
 `migrations/` を追加したときは自動では反映されないため、`main` に入れる前にバックアップを取り、`npm run migrate:remote` を実行してください。
 
+## テスト用の環境
+
+試し入力や動作確認には、本番とは別のアプリ `aoiro-ledger-test` を使います。データベースとバックアップ先も別なので、何を入力しても本番の帳簿には影響しません。画面の右下に「テスト用」と表示されます。
+
+| | 本番 | テスト用 |
+|---|---|---|
+| アプリ | `aoiro-ledger` | `aoiro-ledger-test` |
+| データベース(D1) | `aoiro-ledger` | `aoiro-ledger-test` |
+| バックアップ先(KV) | `aoiro-ledger-backup` | `aoiro-ledger-backup-test` |
+| テーブルの作成 | `npm run migrate:remote` | `npm run migrate:test` |
+| 公開 | `npm run deploy` | `npm run deploy:test` |
+
+認証は本番と別に設定します。「公開する」の手順3と同じように、テスト用アプリにも Cloudflare Access を有効にし、手順4のコマンドに `--env test` を付けて3つの値を登録します(`POLICY_AUD` は本番と異なります)。登録するまで、すべてのアクセスが拒否されます。
+
+Workers Buildsで自動公開する場合は、`aoiro-ledger-test` にもこのリポジトリを接続し、デプロイコマンドを `npx wrangler deploy --env test` にします。`--env test` を忘れると本番のデータベースにつながりますが、アプリがアドレスとの食い違いを検出してアクセスを拒否します。
+
+`migrations/` を追加したときは、先にテスト用へ反映して確認してから本番に反映します。
+
 ## 構成
 
 全データの正本は、追記専用の `log` テーブル1つです。仕訳や科目を変更すると新しい版が追加され、画面の帳簿と集計はすべてこのログから計算します。`UPDATE` と `DELETE` はデータベースのトリガーで拒否されます。

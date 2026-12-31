@@ -18,7 +18,7 @@ jobs:
           cache: npm
       - run: npm ci
       # 公開はせず、公開用のビルドが通ることだけを確認する
-      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run && npx wrangler deploy --dry-run --env test
         env:
           WRANGLER_SEND_METRICS: 'false'
       - run: npm test
