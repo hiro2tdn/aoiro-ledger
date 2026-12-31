@@ -629,15 +629,16 @@ pages.users = () => {
 };
 pages.backup = () => {
   const state = (l) => (l.backup?.mismatch ? ['bad', '控えと不一致'] : isStale(l) ? ['bad', l.backup ? '3日以上停止' : '未作成'] : l.backup ? ['ok', '正常'] : ['', l.count ? '次の自動実行を待っています' : '初期設定前']);
-  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale);
+  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale), others = list.filter((l) => !l.admin && l.count && !l.backup?.mismatch);
   main.innerHTML = html`<h1>バックアップ</h1><p>すべての帳簿を、毎日 3:15 に帳簿ごとに保存します。</p>${!ledgers && LIST_ERROR}
     ${stale && html`<div class="note bad">3日以上バックアップを確認できていない帳簿があります。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
-    ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p></div>`)}
+    ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
     ${ledgers && !stale && !bad.length && html`<div class="note ok">自動バックアップに異常はありません。</div>`}
-    <div class="scroll"><table class="broad"><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th><th></th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td class="n">${l.id}</td><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td><td>${l.count > 0 && html`<button class="${l.backup?.mismatch ? 'danger' : ''}" data-reset="${l.id}">警告を解除</button>`}</td></tr>`; })}</tbody></table></div>
+    <div class="scroll"><table class="broad"><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td class="n">${l.id}</td><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td></tr>`; })}</tbody></table></div>
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
-    <p class="muted small">「警告を解除」は、控えと一致しない原因を確認した後に使います。利用者の画面だけに警告が出ている場合も、その帳簿の「警告を解除」で消せます。</p>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>`.s;
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>
+    ${others.length > 0 && html`<details><summary>利用者から「控えと一致しない」と連絡があり、ここに警告が出ていないとき</summary><p>その人のブラウザの控えだけが一致していません。本人に帳簿データを書き出してもらい、原因を確認してから、その人の画面の警告を解除してください。</p>
+      <p class="row">${others.map((l) => html`<button data-reset="${l.id}">帳簿${l.id}(${l.email})の警告を解除</button>`)}</p></details>`}`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
