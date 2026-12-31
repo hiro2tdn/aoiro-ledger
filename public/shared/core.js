@@ -358,7 +358,7 @@ export function schemeCheck(state, year) {
   const warnings = [];
   if (year < s.from || year > s.to) warnings.push(`${s.name}は${year}年分には適用できません。`);
   const limit = s.baseLimit && `${yen(s.baseLimit / 10000)}万円`;
-  if (limit && amount === null) warnings.push(`${base}年(基準期間)の課税売上高が未入力です。${s.name}を適用できるのは${limit}以下の場合だけです。「年度」画面で入力してください。`);
+  if (limit && amount === null) warnings.push(`${base}年(基準期間)の課税売上高が未入力です。${s.name}を適用できるのは${limit}以下の場合だけです。「年度と繰越」画面で入力してください。`);
   else if (limit && amount > s.baseLimit) warnings.push(`${base}年(基準期間)の課税売上高 ${yen(amount)}円 が${limit}を超えるため、${s.name}は適用できません。`);
   return { base, amount, manual: y.baseSales !== null, warnings };
 }

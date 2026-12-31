@@ -148,8 +148,8 @@ pages.setup = () => {
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
-  <h2>書き出したデータを取り込む</h2><p>「バックアップ」画面で書き出したファイルから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
-  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p>`.s;
+  <details><summary>管理者用: 書き出したデータを取り込む</summary><p>「バックアップ」画面で書き出したファイルから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
+  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p></details>`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
   onSubmit(f, async (d) => {
@@ -175,10 +175,9 @@ const backupStale = () => !backup || Date.now() - Date.parse(backup.checkedAt) >
 
 pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
-  if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度」画面で繰越をやり直してください。`);
-  if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度」画面で繰越してください。`);
-  if (backupStale()) warns.unshift('自動バックアップが3日以上確認できていません。「バックアップ」画面を確認してください。');
-  main.innerHTML = html`${mismatch && html`<div class="note bad">操作ログが以前の控えと一致しません。<a href="#/backup">「バックアップ」画面</a>で確認してください。</div>`}<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
+  if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で繰越をやり直してください。`);
+  if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
+  main.innerHTML = html`<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
@@ -521,16 +520,20 @@ pages.years = () => {
 };
 
 const KINDS = { entry: '仕訳', account: '勘定科目', year: '年度', asset: '減価償却資産', settings: '事業者名・書類の記入内容' };
-pages.history = (_, q) => {
-  const all = !!q.get('all'), changed = C.entriesOf(S, year, true).filter((e) => e.rev > 1);
+pages.history = () => {
+  const changed = C.entriesOf(S, year, true).filter((e) => e.rev > 1);
   const revs = changed.flatMap((e) => e.revs.slice(1).map((r) => ({ e, r }))).sort((a, b) => b.r.seq - a.r.seq);
   const brief = (d, seq) => html`${d.date} ${d.description} ${d.partner && `/ ${d.partner}`}<br>${['D', 'C'].map((s) => html`${s === 'D' ? '借' : '貸'} ${d.lines.filter((l) => l.side === s).map((l) => `${C.accountNameAt(S, l.account, seq)} ${yen(l.amount)}`).join('、')}<br>`)}`;
-  const log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
   main.innerHTML = html`<div class="row between head"><h1>訂正・削除履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
-    ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
-    <h2>操作ログ(全年度)</h2><p class="muted small">すべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/history?all=1">すべて表示</a>`}</p>
-    <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${r.at.slice(0, 19).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
+    ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}`.s;
   $('#csv').addEventListener('click', () => download(`訂正削除履歴_${year}.csv`, C.historyCsv(S, year)));
+};
+
+/* 管理者用の画面 */
+pages.log = (_, q) => {
+  const all = !!q.get('all'), log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
+  main.innerHTML = html`<h1>操作ログ</h1><p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
+    <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${r.at.slice(0, 19).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
 };
 
 async function checkFile(content) {
@@ -626,7 +629,7 @@ function docsForm() {
   const d = S.settings.docs ?? {};
   main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容を4つの書類の〔 〕に差し込みます。空欄のまま保存し、後から入力することもできます。</p>
     <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<div class="docfield"><div><label for="doc-${f.key}">${f.name}</label><p id="hint-${f.key}" class="muted small">${f.hint}</p></div><input id="doc-${f.key}" name="${f.key}" type="${f.type ?? 'text'}" maxlength="200" value="${d[f.key]}" aria-describedby="hint-${f.key}"></div>`)}</div>
-    <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。保存した内容は操作ログに残り、後から消せません。</p>
+    <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。変更の履歴が残り、後から消せません。</p>
     <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
   onSubmit($('form'), async (f) => {
     if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: f } }], '記入内容を保存しました')) location.hash = '#/docs';
@@ -656,7 +659,7 @@ pages.docs = async (name) => {
 /* ---------- 画面遷移 ---------- */
 // メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す(権限の区別ではない)
 const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書']];
-const ADMIN_NAV = ['管理者メニュー', ['backup', 'バックアップ'], ['docs/backup-restore?admin', 'バックアップ・復元手順'], ['docs/system-overview?admin', 'システム概要書']];
+const ADMIN_NAV = ['管理者メニュー', ['backup', 'バックアップ'], ['log', '操作ログ'], ['docs/backup-restore?admin', 'バックアップ・復元手順'], ['docs/system-overview?admin', 'システム概要書']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
@@ -670,8 +673,11 @@ function route() {
   // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
   const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal' }[name] ?? name;
   const admin = ADMIN_NAV.some((n) => n[0] === current);
+  // 管理者が対応する異常は、利用者用の画面には内容を出さず、印だけを付ける
+  const attention = !admin && ready && (mismatch || backupStale());
   $('#top').classList.toggle('admin', admin);
-  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}<a class="switch" href="#/${admin ? '' : 'backup'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}</a>`.s;
+  $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
+  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}<a class="switch" href="#/${admin ? '' : 'backup'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`.s;
   (ready ? (Object.hasOwn(pages, name) && name !== 'setup' ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
 window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });

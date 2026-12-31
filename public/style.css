@@ -18,7 +18,8 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #nav a:hover { background: var(--cover-deep); }
 #nav a[aria-current] { background: var(--paper); color: var(--blue); font-weight: 700; }
 #nav .group { display: block; margin: 14px 12px 2px; font-size: 13px; color: #a9c1ec; }
-#nav .switch { margin: 18px 14px 0 0; border: 1px solid #5f83c4; border-radius: 6px; font-size: 14px; }
+#nav .switch { margin: 18px 14px 0 0; padding-inline: 8px; border: 1px solid #5f83c4; border-radius: 6px; font-size: 14px; }
+#top .badge { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 1.6; white-space: nowrap; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
 #top.admin .year { display: none; } /* 管理者用の画面は年度によらない */
 
 /* 紙面 */
@@ -159,6 +160,8 @@ dialog .row { justify-content: flex-end; margin-top: 20px; }
 .doc table { margin-bottom: 14px; }
 
 /* 初期設定(メニューなし) */
+details { margin-top: 36px; }
+summary { cursor: pointer; color: var(--muted); margin-bottom: 10px; }
 body:has(#top[hidden]) { display: block; }
 
 @media screen {
