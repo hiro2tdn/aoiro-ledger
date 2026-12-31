@@ -8,6 +8,7 @@ src/static.gen.js
 /data/
 /backups/
 ledger-*.json
+*.csv
 restore*.sql
 *.sqlite
 *.db
