@@ -735,13 +735,14 @@ $('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('o
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
-  menu(false);
   // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
   const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
   const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
   // 管理者が対応する異常は、利用者用の画面には内容を出さず、印だけを付ける
   const attention = !admin && ready && needsAdmin();
   $('#top').hidden = !ready && !admin;
+  // 利用者用と管理者用を切り替えたときは、続けて選べるよう開いたままにする
+  menu($('#top').classList.contains('open') && admin !== $('#top').classList.contains('admin'));
   $('#top').classList.toggle('admin', admin);
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
   $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}${ME.admin && html`<a class="switch" href="#/${admin ? '' : mismatch || attention ? 'backup' : 'users'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`}<span class="who">${ME.email}</span>`.s;
