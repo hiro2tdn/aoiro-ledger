@@ -28,5 +28,5 @@ export async function authenticate(request, env) {
   if (ledger) return { ok: true, actor: email, admin: false, ledger };
   // Google Driveへの保存用サービストークン
   if (!email && BACKUP_CLIENT_ID && payload.common_name === BACKUP_CLIENT_ID) return { ok: true, service: true, actor: 'backup' };
-  return { ok: false, error: 'このアカウントには利用権限がありません' };
+  return { ok: false, error: 'このメールアドレスは利用者として登録されていないか、停止されています。アプリの管理者に確認してください。' };
 }
