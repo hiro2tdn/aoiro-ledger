@@ -11,21 +11,14 @@
 
 普段の復元にはKVを使い、Cloudflareのアカウントごと使えなくなったときはGoogle Driveを使う。変更がないときは、新しいファイルを作らない。Google Driveのフォルダーは共有しない。
 
-KVの中の保存場所は、利用者ごとに分かれている。帳簿番号は「利用者」画面で確認できる。
-
-| だれの帳簿か | KVの保存場所 |
-|---|---|
-| 管理者(帳簿番号 1) | `backups/` |
-| ほかの利用者(帳簿番号が 2 の場合) | `ledgers/2/backups/` |
-
-次のコマンドで、ファイルの一覧を見て取り出す。1行目の `backups/` は、取り出す人の保存場所に変える。
+KVのファイルは、次のコマンドで一覧を見て取り出す。ファイル名に保存した日時が入っている。
 
 ```
-npx wrangler kv key list --binding BACKUP --remote --prefix backups/
+npx wrangler kv key list --binding BACKUP --remote
 npx wrangler kv key get --binding BACKUP --remote "〔ファイル名〕" > ledger.json
 ```
 
-ファイルが壊れていないかは、次のコマンドで確認できる。
+次のコマンドで、だれの帳簿か(事業者名)と、壊れていないかを確認できる。
 
 ```
 npm run backup:verify -- ledger.json
@@ -45,16 +38,10 @@ npm run migrate:remote
 ```
 
 2. `wrangler.jsonc` の変更を `main` に入れて公開する
-3. アプリの「利用者」画面で、利用者を登録し直す。帳簿番号は登録した順に付くので、元と同じ順に登録する
-4. 利用者1人ずつ復元する。1行目の最後の `1` は、復元する人の帳簿番号に変える
-
-```
-npm run restore:sql -- ledger.json restore.sql 1
-npx wrangler d1 execute DB --remote --file restore.sql
-```
-
+3. アプリの「利用者」画面で、元と同じ順に利用者を登録し直す
+4. それぞれの利用者に本人のバックアップファイルを渡し、初期設定の画面の「書き出したデータを取り込む」で取り込んでもらう。管理者の帳簿も同じ方法で取り込む
 5. 仕訳の件数と残高を確認し、バックアップより後の仕訳を入力し直す
-6. 復元した日時と理由を記録し、`restore.sql` を削除する
+6. 復元した日時と理由を記録する
 
 ## 3. 控えと一致しないとき
 

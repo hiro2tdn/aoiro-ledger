@@ -614,7 +614,7 @@ async function saveUser(body, message) {
 }
 pages.users = () => {
   main.innerHTML = html`<h1>利用者</h1><p>利用者は、それぞれ自分の帳簿だけを使います。ほかの人の帳簿は、管理者も含めて画面には表示しません。</p>
-    ${!ledgers ? LIST_ERROR : html`<div class="scroll"><table><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>${ledgers.map((l) => html`<tr><td class="n">${l.id}</td><td>${l.email}</td>
+    ${!ledgers ? LIST_ERROR : html`<div class="scroll"><table><thead><tr><th>メールアドレス</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>${ledgers.map((l) => html`<tr><td>${l.email}</td>
       <td>${l.admin ? '管理者' : !l.active ? '停止中' : l.count ? '利用中' : '初期設定前'}</td><td>${l.createdAt ? ymd(l.createdAt.slice(0, 10)) : '—'}</td>
       <td>${!l.admin && html`<div class="row"><button data-mail="${l.id}">アドレスを変更</button><button data-active="${l.id}">${l.active ? '停止' : '再開'}</button></div>`}</td></tr>`)}</tbody></table></div>
     <h2>利用者を追加</h2><form id="add" class="panel"><div class="row"><label class="f grow">メールアドレス<input class="wide" type="email" name="email" required maxlength="254" autocomplete="off"></label><button class="primary">追加</button></div></form>
@@ -637,9 +637,9 @@ pages.backup = () => {
   const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale);
   main.innerHTML = html`<h1>バックアップ</h1><p>すべての帳簿を、毎日 3:15 に帳簿ごとに保存します。</p>${!ledgers && LIST_ERROR}
     ${stale && html`<div class="note bad">3日以上バックアップを確認できていない帳簿があります。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
-    ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
+    ${bad.map((l) => html`<div class="note bad"><p>${l.email} の帳簿の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
     ${ledgers && !stale && !bad.length && html`<div class="note ok">自動バックアップに異常はありません。</div>`}
-    <div class="scroll"><table class="broad"><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td class="n">${l.id}</td><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td></tr>`; })}</tbody></table></div>
+    <div class="scroll"><table class="broad"><thead><tr><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td></tr>`; })}</tbody></table></div>
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
     <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、Google Driveにも毎月保存します(設定方法は<a href="https://github.com/hiro2tdn/aoiro-ledger#google-driveへの自動保存" target="_blank" rel="noopener">README</a>)。復元の方法は<a href="#/docs/backup-restore?admin">復元手順</a>にあります。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
@@ -650,7 +650,7 @@ pages.backup = () => {
     } catch (e) { ev.target.disabled = false; alertBox(e.message); }
   });
   $$('[data-reset]').forEach((b) => b.addEventListener('click', async () => {
-    const id = Number(b.dataset.reset), reason = await dialog(html`<h3>帳簿${id}の警告を解除しますか</h3><p>今の内容を新しい控えにします。解除の日時と理由は記録に残ります。</p>`, { ok: '解除する', danger: true, reason: true });
+    const id = Number(b.dataset.reset), reason = await dialog(html`<h3>${ledgers.find((l) => l.id === id).email} の帳簿の警告を解除しますか</h3><p>今の内容を新しい控えにします。解除の日時と理由は記録に残ります。</p>`, { ok: '解除する', danger: true, reason: true });
     if (!reason) return;
     try { await api('/api/backup', { ledger: id, reason }); await load(); toast('警告を解除しました'); route(); } catch (e) { alertBox(e.message); }
   }));
