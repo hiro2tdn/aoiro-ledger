@@ -625,7 +625,7 @@ const onDownload = (names, title) => $('#dl').addEventListener('click', async (e
 function docsForm() {
   const d = S.settings.docs ?? {};
   main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容を4つの書類の〔 〕に差し込みます。空欄のまま保存し、後から入力することもできます。</p>
-    <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<label class="f">${f.name}<input name="${f.key}" type="${f.type ?? 'text'}" maxlength="200" value="${d[f.key]}"><span class="small">${f.hint}</span></label>`)}</div>
+    <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<div class="docfield"><div><label for="doc-${f.key}">${f.name}</label><p id="hint-${f.key}" class="muted small">${f.hint}</p></div><input id="doc-${f.key}" name="${f.key}" type="${f.type ?? 'text'}" maxlength="200" value="${d[f.key]}" aria-describedby="hint-${f.key}"></div>`)}</div>
     <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。保存した内容は操作ログに残り、後から消せません。</p>
     <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
   onSubmit($('form'), async (f) => {

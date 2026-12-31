@@ -145,9 +145,12 @@ dialog .row { justify-content: flex-end; margin-top: 20px; }
 #toast.on { opacity: 1; }
 
 .doc { max-width: 820px; }
-.docfields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.docfields label { align-content: start; }
-.docfields input { width: 100%; min-width: 0; }
+.docfields { max-width: 760px; padding-block: 4px; }
+.docfield { display: grid; grid-template-columns: 1fr 240px; gap: 8px 24px; align-items: center; padding: 14px 0; }
+.docfield + .docfield { border-top: 1px solid var(--rule); }
+.docfield label { font-weight: 700; }
+.docfield p { margin: 2px 0 0; }
+.docfield input { width: 100%; min-width: 0; }
 .doc code { background: var(--soft); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
 .doc pre { background: var(--soft); padding: 14px; border-radius: 8px; overflow-x: auto; }
 .doc pre code { padding: 0; }
@@ -189,6 +192,8 @@ body:has(#top[hidden]) { display: block; }
   input:not([type=checkbox]), select, label.f input, label.f select { font-size: 16px; } /* iOSの自動拡大を防ぐ */
   .year { font-size: 0; gap: 0; } /* 見出しは読み上げ用に残す */
   .panel { padding: 16px 14px; }
+  .docfields { padding-block: 2px; }
+  .docfield { grid-template-columns: 1fr; }
   table.broad { min-width: 760px; }
   dl.inline { display: grid; }
   .filter label.f { flex: 1 1 140px; min-width: 0; }
