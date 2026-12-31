@@ -702,7 +702,8 @@ function docsForm() {
     if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: f } }], '記入内容を保存しました')) location.hash = '#/docs';
   });
 }
-pages.docs = async (name) => {
+pages.docs = async (name, q) => {
+  const admin = ME.admin && q.has('admin'); // 管理者メニューから開いたときは、利用者用の画面へ移るボタンを出さない
   if (name === 'edit') return docsForm();
   if (!DOCS[name]) {
     const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
@@ -717,8 +718,8 @@ pages.docs = async (name) => {
   let d;
   try { d = await readDoc(name); } catch (e) { d = { body: esc(e.message), missing: [] }; }
   if (location.hash !== at) return; // 読み込み中に別の画面へ移った
-  main.innerHTML = html`<div class="row between no-print"><a href="#/docs">書類の一覧</a><div class="row"><a class="btn" href="#/docs/edit">記入内容を入力</a><button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>
-    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
+  main.innerHTML = html`<div class="row between no-print">${admin ? html`<span></span>` : html`<a href="#/docs">書類の一覧</a>`}<div class="row">${!admin && html`<a class="btn" href="#/docs/edit">記入内容を入力</a>`}<button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>
+    ${!admin && d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
   onDownload([name], DOCS[name]);
   $('#print').addEventListener('click', () => print());
 };
@@ -744,6 +745,7 @@ function route() {
   // 利用者用と管理者用を切り替えたときは、続けて選べるよう開いたままにする
   menu($('#top').classList.contains('open') && admin !== $('#top').classList.contains('admin'));
   $('#top').classList.toggle('admin', admin);
+  $('.brand').href = admin ? '#/users' : '#/';
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
   $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}${ME.admin && html`<a class="switch" href="#/${admin ? '' : mismatch || attention ? 'backup' : 'users'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`}<span class="who">${ME.email}</span>`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
