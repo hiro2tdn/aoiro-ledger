@@ -13,20 +13,17 @@ function gas(reply) {
   const props = { LEDGER_URL: 'https://ledger.example/', CF_ACCESS_CLIENT_ID: 'id', CF_ACCESS_CLIENT_SECRET: 'secret' }, files = [], triggers = [], calls = [];
   let folder = null, n = 0;
   const makeFolder = () => (folder = {
-    getId: () => 'F', isTrashed: () => false, createFile: (name, text) => files.push({ name, text }),
+    getId: () => 'F', isTrashed: () => false, createFile: (blob) => files.push({ name: blob.name, text: Buffer.from(blob.getBytes()).toString() }),
     getFilesByName: (name) => ({ hasNext: () => files.some((f) => f.name === name) }),
   });
   const builder = { timeBased: () => builder, onMonthDay: () => builder, atHour: () => builder, inTimezone: () => builder, create: () => triggers.push({ getHandlerFunction: () => 'backup' }) };
   const ctx = vm.createContext({
     console: { log() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, setProperties: (o) => Object.assign(props, o) }) },
-    UrlFetchApp: { fetch: (url, o) => { calls.push({ url, o }); const [code, text] = reply(); return { getResponseCode: () => code, getContentText: () => text }; } },
+    UrlFetchApp: { fetch: (url, o) => { calls.push({ url, o }); const [code, text] = reply(); return { getResponseCode: () => code, getBlob: () => ({ getBytes: () => [...new Int8Array(Buffer.from(text))], setName(name) { this.name = name; return this; } }) }; } },
     DriveApp: { getFolderById: () => { if (!folder) throw new Error('none'); return folder; }, createFolder: makeFolder },
     ScriptApp: { getProjectTriggers: () => [...triggers], deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1), newTrigger: () => builder },
-    Utilities: {
-      DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, formatDate: () => `20270101-04000${n++}`,
-      computeDigest: (_a, s) => [...createHash('sha256').update(s, 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b)), // GASは符号付きで返す
-    },
+    Utilities: { formatDate: () => `20270101-04000${n++}` },
   });
   vm.runInContext(src, ctx);
   return { ctx, props, files, triggers, calls };
@@ -48,6 +45,14 @@ test('Google Driveへの保存: 変更があったときだけ保存し、毎月
   g.ctx.backup(); // 前回のファイルが消されていれば、もう一度保存する
   assert.equal(g.files.length, 2);
   assert.equal(vm.runInContext('LOG_COLS.join()', g.ctx), LOG_COLS.join());
+});
+
+test('Google Driveへの保存: 指紋の計算がアプリと同じ', () => {
+  const g = gas(() => [200, '']);
+  for (const n of [0, 1, 2, 18, 19, 21, 22, 54, 55, 56, 63, 64, 65, 1000, 200000]) {
+    const s = 'a'.repeat(n) + (n % 2 ? '株式会社見本😀〜' : '');
+    assert.equal(g.ctx.sha256(s), createHash('sha256').update(s, 'utf8').digest('hex'), String(n));
+  }
 });
 
 test('Google Driveへの保存: 拒否・ログイン画面・破損は保存せず失敗にする', async () => {

@@ -23,7 +23,7 @@ function backup() {
     followRedirects: false, muteHttpExceptions: true,
   });
   if (res.getResponseCode() !== 200) throw new Error(`取得できませんでした(HTTP ${res.getResponseCode()})。トークンの期限とAccessのポリシーを確認してください`);
-  const text = res.getContentText('UTF-8'), hash = verify(text);
+  const blob = res.getBlob(), hash = verify(blob.getBytes());
 
   let folder = null;
   try { folder = DriveApp.getFolderById(props.getProperty('FOLDER_ID')); } catch (e) { /* 初回、または削除された */ }
@@ -35,18 +35,55 @@ function backup() {
   const last = props.getProperty('LAST_NAME');
   if (last && props.getProperty('LAST_HASH') === hash && folder.getFilesByName(last).hasNext()) { console.log(`変更なし(最新: ${last})`); return; }
   const name = `ledger-${Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd-HHmmss')}.json`;
-  folder.createFile(name, text, 'application/json');
+  folder.createFile(blob.setName(name)); // 受け取った内容をそのまま保存する
   props.setProperties({ LAST_NAME: name, LAST_HASH: hash });
   console.log(`保存しました: ${name}`);
 }
 
-/** 件数と指紋(SHA-256)を確かめ、途中で切れたデータやログイン画面を保存しないようにする。指紋を返す。 */
-function verify(text) {
+/**
+ * 件数と指紋(SHA-256)を確かめ、途中で切れたデータやログイン画面を保存しないようにする。指紋を返す。
+ * アプリと同じ結果になるよう、文字の変換と指紋の計算にGoogleの機能を使わない。
+ */
+function verify(bytes) {
   let b;
-  try { b = JSON.parse(text); } catch (e) { throw new Error('取得した内容がバックアップではありません'); }
+  try { b = JSON.parse(decodeURIComponent(bytes.map((n) => `%${hex(n & 255, 2)}`).join(''))); } catch (e) { throw new Error('取得した内容がバックアップではありません'); }
   if (!b || b.format !== 'aoiro-ledger-backup' || !Array.isArray(b.rows)) throw new Error('取得した内容がバックアップではありません');
-  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(b.rows.map((r) => LOG_COLS.map((c) => r[c]))), Utilities.Charset.UTF_8);
-  const hash = bytes.map((n) => (n & 255).toString(16).padStart(2, '0')).join('');
-  if (b.count !== b.rows.length || b.hash !== hash) throw new Error('取得したバックアップが壊れています');
+  if (b.count !== b.rows.length) throw new Error(`取得したバックアップの件数が合いません(記載 ${b.count} / 実際 ${b.rows.length})`);
+  const hash = sha256(JSON.stringify(b.rows.map((r) => LOG_COLS.map((c) => r[c]))));
+  if (b.hash !== hash) throw new Error(`取得したバックアップの指紋が合いません(記載 ${String(b.hash).slice(0, 8)} / 計算 ${hash.slice(0, 8)} / ${b.count}件 / ${bytes.length}バイト)`);
   return hash;
+}
+
+const hex = (n, width) => n.toString(16).padStart(width, '0');
+
+/** 文字列(UTF-8)のSHA-256 */
+function sha256(str) {
+  const s = unescape(encodeURIComponent(str)), len = s.length, words = new Uint32Array((((len + 8) >> 6) + 1) * 16);
+  for (let i = 0; i < len; i++) words[i >> 2] |= s.charCodeAt(i) << (24 - (i % 4) * 8);
+  words[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+  words[words.length - 2] = Math.floor(len / 0x20000000);
+  words[words.length - 1] = len << 3;
+  // 定数は、小さい素数の平方根・立方根の小数部分の先頭32ビット
+  const h = [], k = [], frac = (x) => ((x - Math.floor(x)) * 0x100000000) | 0;
+  for (let n = 2; k.length < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+    if (prime) { if (h.length < 8) h.push(frac(Math.sqrt(n))); k.push(frac(Math.cbrt(n))); }
+  }
+  const rot = (x, n) => (x >>> n) | (x << (32 - n)), w = new Int32Array(64);
+  for (let p = 0; p < words.length; p += 16) {
+    let [a, b, c, d, e, f, g, z] = h;
+    for (let i = 0; i < 64; i++) {
+      if (i < 16) w[i] = words[p + i];
+      else {
+        const x = w[i - 15], y = w[i - 2];
+        w[i] = w[i - 16] + (rot(x, 7) ^ rot(x, 18) ^ (x >>> 3)) + w[i - 7] + (rot(y, 17) ^ rot(y, 19) ^ (y >>> 10));
+      }
+      const t1 = (z + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + k[i] + w[i]) | 0;
+      const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      z = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, z].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
+  }
+  return h.map((v) => hex(v >>> 0, 8)).join('');
 }
