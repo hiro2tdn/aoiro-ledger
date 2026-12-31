@@ -1,5 +1,5 @@
 // 帳簿のドメインロジック。副作用なし。ブラウザ・Worker・スクリプト・テストで共用する。
-import { TAX_CODES, SCHEMES, CATEGORIES, CODE_HEAD, KESSAN_BY_CATEGORY, PL_EXPENSES, BS_ASSETS, BS_LIABS } from './master.js';
+import { TAX_CODES, SCHEMES, CATEGORIES, CODE_HEAD, KESSAN_BY_CATEGORY, PL_EXPENSES, BS_ASSETS, BS_LIABS, DOC_FIELDS, RESTORE_FIELDS, RESTORE_RESULTS } from './master.js';
 
 /* ---------- 汎用 ---------- */
 const sum = (xs, f = (x) => x) => xs.reduce((a, x) => a + f(x), 0);
@@ -162,6 +162,18 @@ function cleanAsset(state, d, errors) {
 function cleanSettings(state, d, errors) {
   const out = { businessName: text(d.businessName, 60) };
   if (!out.businessName) errors.push('事業者名を入力してください');
+  // システム関係書類の記入内容。未入力の項目は持たない
+  const docs = {};
+  for (const { key, name, type } of DOC_FIELDS) {
+    const v = text(d.docs?.[key], 200);
+    if (v && type === 'date' && !isDate(v)) errors.push(`${name}が正しくありません`);
+    if (v) docs[key] = v;
+  }
+  const tests = list(d.docs?.restoreTests).map((t) => Object.fromEntries(RESTORE_FIELDS.map(([k]) => [k, text(t?.[k], 200)])));
+  if (tests.some((t) => !isDate(t.date) || !t.file || !RESTORE_RESULTS.includes(t.result) || !t.by)) errors.push('復元テストの記録は、実施日・ファイル・結果・実施者をすべて入力してください');
+  if (tests.length > 100) errors.push('復元テストの記録が多すぎます');
+  if (tests.length) docs.restoreTests = tests.sort((a, b) => cmp(a.date, b.date));
+  if (Object.keys(docs).length) out.docs = docs;
   return out;
 }
 
@@ -256,6 +268,23 @@ export function search(state, f = {}) {
       && (!f.late || isLate(e.createdAt, d.date))
       && (!f.revised || e.rev > 1);
   });
+}
+
+/* ---------- システム関係書類 ---------- */
+const jpDate = (s) => { const [y, m, d] = s.split('-').map(Number); return `${y}年${m}月${d}日`; };
+/** 書類のひな形に差し込む値。src は復元テストの行を記録の数に合わせたもの、missing は書類の中で未入力の項目名。 */
+export function fillDoc(settings, src) {
+  const docs = settings.docs ?? {}, tests = docs.restoreTests ?? [], values = { 事業者名: settings.businessName };
+  for (const f of DOC_FIELDS) if (docs[f.key]) values[f.name] = f.type === 'date' ? jpDate(docs[f.key]) : docs[f.key];
+  const out = src.split('\n').flatMap((l) => {
+    if (!l.includes('〔実施日〕')) return [l];
+    if (!tests.length) return [l.replace('〔実施日〕', '記録なし').replace(/〔[^〕]*〕/g, '')];
+    return tests.map((t, i) => RESTORE_FIELDS.reduce((s, [k, name]) => {
+      values[`${name}${i}`] = k === 'date' ? jpDate(t[k]) : t[k];
+      return s.replace(`〔${name}〕`, `〔${name}${i}〕`);
+    }, l));
+  }).join('\n');
+  return { src: out, values, missing: DOC_FIELDS.map((f) => f.name).filter((n) => !values[n] && src.includes(`〔${n}〕`)) };
 }
 
 /* ---------- 残高・元帳 ---------- */
