@@ -204,6 +204,25 @@ test('バックアップ: 欠落・改変を検出する', async () => {
   assert.equal(await C.matchesMark(b.rows.slice(0, 5), mark), false);
 });
 
+test('バックアップ: 今の帳簿と比べる', async () => {
+  const b = new Book(); b.add('2027-01-05', sale(1000));
+  const f = structuredClone(await C.makeBackup(b.rows, 'x')), n = f.rows.length;
+  let r = await C.compareBackup(f, b.rows);
+  assert.deepEqual([r.diff, r.added], [null, 0]);
+  const y = r.years.find((t) => t.year === 2027);
+  assert.deepEqual(y.file, { year: 2027, entries: 1, deleted: 0, endD: 1100, endC: 1100 });
+  assert.deepEqual(y.now, y.file);
+  // 書き出した後の追加は不一致にしない
+  b.add('2027-01-06', sale(1000));
+  r = await C.compareBackup(f, b.rows);
+  assert.deepEqual([r.diff, r.added, r.years.find((t) => t.year === 2027).now.entries], [null, 1, 2]);
+  // 帳簿側の欠落と書き換えは不一致にする
+  assert.equal((await C.compareBackup(f, b.rows.slice(0, n - 1))).diff, n);
+  const changed = structuredClone(b.rows); changed[n - 1].reason = 'x';
+  assert.equal((await C.compareBackup(f, changed)).diff, n);
+  await assert.rejects(C.compareBackup({ ...f, count: 0 }, b.rows), /件数/);
+});
+
 test('CSV取込: 複数行・引用符・開始残高を読み、警告をまとめる', () => {
   const b = new Book(), head = C.IMPORT_COLUMNS.join(',');
   const r = C.readImport(b.rows, `\ufeff${head}\r\n1,2027/01/01,普通預金,"1,000",対象外,元入金,1000,対象外,開始,,開始残高\r\n2,2027-01-05,売掛金,1100,対象外,売上,1000,課税売上10%,"a,""b""",甲社,\r\n2,2027-01-05,,,,仮受消費税,100,課税売上10%,"a,""b""",甲社,\r\n3,2027/01/06,普通預金,5,対象外,事業主借,5,対象外,x,甲社,通常\r\n4,2027/01/06,普通預金,5,対象外,事業主借,5,対象外,x,甲社,通常\r\n`, '2027-01-31');

@@ -590,3 +590,18 @@ export async function checkBackup(b) {
   });
   return state;
 }
+
+/** 照合用の、年度ごとの仕訳件数と期末残高の合計 */
+export const yearTotals = (state) => [...state.years.keys()].map(Number).sort((a, b) => a - b).map((year) => {
+  const t = trialBalance(state, year), entries = entriesOf(state, year).length;
+  return { year, entries, deleted: entriesOf(state, year, true).length - entries, endD: t.endD, endC: t.endC };
+});
+/** バックアップを検査し、今の操作ログ rows と比べる。diff は内容が違う最初の操作ログ番号(なければ null)。 */
+export async function compareBackup(b, rows) {
+  const file = yearTotals(await checkBackup(b)), now = yearTotals(buildState(rows));
+  const years = [...new Set([...file, ...now].map((t) => t.year))].sort((x, y) => x - y);
+  return {
+    diff: firstDiff(b.rows, rows), added: rows.length - b.rows.length,
+    years: years.map((year) => ({ year, file: file.find((t) => t.year === year), now: now.find((t) => t.year === year) })),
+  };
+}
