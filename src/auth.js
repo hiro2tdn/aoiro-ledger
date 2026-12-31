@@ -26,7 +26,7 @@ export async function authenticate(request, env) {
   if (email && email === ALLOWED_EMAIL.trim().toLowerCase()) return { ok: true, actor: email, admin: true, ledger: ADMIN_LEDGER };
   const ledger = email && await ledgerOf(env.DB, email);
   if (ledger) return { ok: true, actor: email, admin: false, ledger };
-  // NAS等からのバックアップ取得用サービストークン
+  // Google Driveへの保存用サービストークン
   if (!email && BACKUP_CLIENT_ID && payload.common_name === BACKUP_CLIENT_ID) return { ok: true, service: true, actor: 'backup' };
   return { ok: false, error: 'このアカウントには利用権限がありません' };
 }

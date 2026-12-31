@@ -43,7 +43,20 @@ npm run dev        # http://localhost:8787
 
 5. アプリを開いて初期設定をし、管理者メニューの「バックアップ」画面で「今すぐバックアップ」を実行する
 6. ほかの利用者を加えるときは、管理者メニューの「利用者」にメールアドレスを登録し、手順3のAccessのポリシーにも同じアドレスを追加する。利用者ごとに空の帳簿ができ、ほかの人の帳簿は見えない
-7. [バックアップ・復元手順](public/docs/backup-restore.md)に従って、Google DriveやPCなど、Cloudflare以外にも保存する
+7. 次の「Google Driveへの自動保存」を設定する
+
+### Google Driveへの自動保存
+
+すべての帳簿を、毎月1日にGoogle Driveへ保存します。
+
+1. Cloudflareの Zero Trust → Access controls → Service credentials → Service Tokens でトークンを作り、Client IDとClient Secretを控える(Secretは一度しか表示されない)
+2. 帳簿のAccessアプリケーションに、アクションが「Service Auth」、対象がこのトークンのポリシーを追加する
+3. `npx wrangler secret put BACKUP_CLIENT_ID` で、Client IDを登録する
+4. `https://script.google.com` で新しいプロジェクトを作り、[scripts/google-drive-backup.gs](scripts/google-drive-backup.gs) の内容を貼り付ける
+5. 「プロジェクトの設定」の「スクリプト プロパティ」に、`LEDGER_URL`(アプリのアドレス)、`CF_ACCESS_CLIENT_ID`、`CF_ACCESS_CLIENT_SECRET` を追加する
+6. 関数「setup」を実行して許可し、Google Driveに「青色帳簿バックアップ」フォルダーができたことを確認する
+
+保存に失敗すると、Googleから通知メールが届きます。スクリプトとフォルダーは共有しないでください。トークンに期限を付けた場合は、切れる前に更新してください。
 
 ### 変更を公開する
 

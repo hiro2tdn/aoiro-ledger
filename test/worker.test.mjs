@@ -81,7 +81,7 @@ test('利用者ごとの帳簿: 自分の帳簿だけを読み書きでき、管
   assert.ok(!(await call('/api/ledgers', { jwt: boss })).text.includes('O\'Reilly'));
 
   // 保存用のトークンは全帳簿を取得できる。Cronは帳簿ごとに保存する
-  assert.equal((await call('/api/ledgers', { jwt: svc })).text, '{"ledgers":[2,3]}'); // pull-backup.sh の読み取りと一致
+  assert.equal((await call('/api/ledgers', { jwt: svc })).text, '{"ledgers":[2,3]}');
   assert.deepEqual((await call('/api/backup?ledger=3', { jwt: svc })).json.rows, lb.rows);
   assert.equal((await fetch(`${URL_}/__scheduled?cron=15+18+*+*+*`)).status, 200);
   const [, s2, s3] = (await call('/api/ledgers', { jwt: boss })).json.ledgers.map((l) => l.backup);
@@ -145,7 +145,7 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   assert.equal((await call('/api/commit', { jwt: svc, body: { baseSeq: n + 4, ops: [sale(1)] } })).status, 403);
   const bk = await call('/api/backup', { jwt: svc });
   assert.equal(bk.status, 200);
-  assert.ok(bk.text.startsWith('{"format":"aoiro-ledger-backup"')); // pull-backup.sh の判定と一致
+  assert.ok(bk.text.startsWith('{"format":"aoiro-ledger-backup"'));
   assert.deepEqual(bk.json.rows, log.rows);
 
   // Cronで保存し、変更がなければ増やさない
