@@ -1,5 +1,5 @@
 import * as C from './shared/core.js';
-import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, SCHEMES, TAX_CODES, defaultScheme } from './shared/master.js';
+import { ACCOUNTS, CATEGORIES, DOC_FIELDS, KESSAN_BY_CATEGORY, RESTORE_RESULTS, SCHEMES, TAX_CODES, defaultScheme } from './shared/master.js';
 
 /* ---------- テンプレート(差込み値は必ずエスケープする) ---------- */
 class Safe { constructor(s) { this.s = s; } }
@@ -517,10 +517,10 @@ pages.years = () => {
     if (data) ops.push({ kind: 'entry', op: 'create', data });
     if (await commit(ops, `${next}年度を追加しました`)) { await load(); setYear(next); route(); }
   });
-  onSubmit($('#biz'), async (d) => { if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: d }], '保存しました')) route(); });
+  onSubmit($('#biz'), async (d) => { if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, ...d } }], '保存しました')) route(); });
 };
 
-const KINDS = { entry: '仕訳', account: '勘定科目', year: '年度', asset: '減価償却資産', settings: '事業者名' };
+const KINDS = { entry: '仕訳', account: '勘定科目', year: '年度', asset: '減価償却資産', settings: '事業者名・書類の記入内容' };
 pages.history = (_, q) => {
   const all = !!q.get('all'), changed = C.entriesOf(S, year, true).filter((e) => e.rev > 1);
   const revs = changed.flatMap((e) => e.revs.slice(1).map((r) => ({ e, r }))).sort((a, b) => b.r.seq - a.r.seq);
@@ -584,8 +584,10 @@ pages.backup = () => {
 
 /* 同梱文書(簡易Markdown) */
 const DOCS = { 'system-overview': 'システム概要書', 'operation-manual': '操作説明書', 'operating-rules': '運用規程', 'backup-restore': 'バックアップ・復元手順' };
-function markdown(src) {
-  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+/** values は〔 〕に差し込む値。表の区切りなどと混ざらないよう、変換した後に差し込む。 */
+function markdown(src, values = {}) {
+  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/〔([^〕]+)〕/g, (m, k) => (Object.hasOwn(values, k) ? esc(values[k]) : m));
   const out = [], ls = src.split('\n');
   for (let i = 0; i < ls.length;) {
     const l = ls[i], block = (re) => { const b = []; while (i < ls.length && re.test(ls[i])) b.push(ls[i++]); return b; };
@@ -600,10 +602,61 @@ function markdown(src) {
   }
   return out.join('');
 }
+async function readDoc(name) {
+  const res = await fetch(`/docs/${name}.md`).catch(() => null);
+  if (!res?.ok) throw new Error('書類を読み込めませんでした。画面を再読込してください。');
+  const { src, values, missing } = C.fillDoc(S.settings, await res.text());
+  return { body: markdown(src, values), missing };
+}
+const DOC_STYLE = `body{max-width:820px;margin:2em auto;padding:0 1em;font-family:sans-serif;line-height:1.7}article+article{break-before:page;margin-top:4em}
+table{border-collapse:collapse;margin-bottom:1em}th,td{border:1px solid #999;padding:4px 8px;text-align:left;overflow-wrap:anywhere}tr{break-inside:avoid}pre{background:#f3f3f3;padding:1em;white-space:pre-wrap;overflow-wrap:anywhere}
+@media print{body{margin:0;max-width:none;font-size:10pt}article+article{margin-top:0}}`;
+/** 記入内容を差し込んだ書類を、単独で開けるHTMLファイルにする。 */
+async function downloadDocs(names, title) {
+  const docs = await Promise.all(names.map(readDoc)), missing = [...new Set(docs.flatMap((d) => d.missing))];
+  if (missing.length && !await dialog(html`<h3>未入力の項目があります</h3><p>${missing.join('、')}</p><p>未入力の項目は〔 〕のまま残ります。</p>`, { ok: 'このままダウンロード' })) return;
+  download(`${title}_${today()}.html`, html`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>${new Safe(DOC_STYLE)}</style></head><body>${docs.map((d) => html`<article>${new Safe(d.body)}</article>`)}</body></html>`.s, 'text/html;charset=utf-8');
+}
+const onDownload = (names, title) => $('#dl').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true;
+  try { await downloadDocs(names, title); } catch (e) { await alertBox(e.message); } finally { b.disabled = false; }
+});
+function docsForm() {
+  const d = S.settings.docs ?? {};
+  const testRow = (t = {}) => html`<tr data-t><td><input type="date" data-k="date" aria-label="実施日" value="${t.date}"></td><td><input data-k="file" maxlength="200" aria-label="使用したファイル" value="${t.file}"></td>
+    <td><select data-k="result" aria-label="結果">${opts([['', '選択'], ...RESTORE_RESULTS.map((r) => [r, r])], t.result ?? '')}</select></td><td><input data-k="by" maxlength="200" aria-label="実施者" value="${t.by}"></td></tr>`;
+  main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容を4つの書類の〔 〕に差し込みます。空欄のまま保存し、後から入力することもできます。</p>
+    <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<label class="f">${f.name}<input name="${f.key}" type="${f.type ?? 'text'}" maxlength="200" value="${d[f.key]}"><span class="small">${f.hint}</span></label>`)}</div>
+    <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。保存した内容は操作ログに残り、後から消せません。パスワードやトークンの値は入力しないでください。</p>
+    <h2>復元テストの記録</h2><div class="scroll"><table><thead><tr><th>実施日</th><th>使用したファイル</th><th>仕訳件数・期末残高</th><th>実施者</th></tr></thead><tbody id="tests">${(d.restoreTests ?? []).map(testRow)}${testRow()}</tbody></table></div>
+    <p><button type="button" id="addtest">行を追加</button> <span class="muted small">すべて空欄の行は保存しません。</span></p>
+    <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
+  $('#addtest').addEventListener('click', () => $('#tests').insertAdjacentHTML('beforeend', testRow().s));
+  onSubmit($('form'), async (f) => {
+    const restoreTests = $$('[data-t]').map((tr) => Object.fromEntries($$('[data-k]', tr).map((i) => [i.dataset.k, i.value.trim()]))).filter((t) => Object.values(t).some(Boolean));
+    if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: { ...f, restoreTests } } }], '記入内容を保存しました')) location.hash = '#/docs';
+  });
+}
 pages.docs = async (name) => {
-  if (!DOCS[name]) { main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類のひな形です。〔 〕の部分を自分の内容に書き換え、記入した版をPCやNASなどに保管してください。</p><ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s; return; }
-  const res = await fetch(`/docs/${name}.md`);
-  main.innerHTML = `<p class="no-print"><a href="#/docs">書類の一覧</a></p><article class="doc">${res.ok ? markdown(await res.text()) : '読み込めませんでした。'}</article>`;
+  if (name === 'edit') return docsForm();
+  if (!DOCS[name]) {
+    const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
+    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力してからダウンロードし、PCやNASなどに保管してください。</p>
+      ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
+      <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を入力</a><button id="dl" class="${empty.length ? '' : 'primary'}">4つの書類をまとめてダウンロード</button></p>
+      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s;
+    onDownload(Object.keys(DOCS), 'システム関係書類');
+    return;
+  }
+  const at = location.hash;
+  let d;
+  try { d = await readDoc(name); } catch (e) { d = { body: esc(e.message), missing: [] }; }
+  if (location.hash !== at) return; // 読み込み中に別の画面へ移った
+  main.innerHTML = html`<div class="row between no-print"><a href="#/docs">書類の一覧</a><div class="row"><a class="btn" href="#/docs/edit">記入内容を入力</a><button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>
+    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
+  onDownload([name], DOCS[name]);
+  $('#print').addEventListener('click', () => print());
 };
 
 /* ---------- 画面遷移 ---------- */
