@@ -8,6 +8,7 @@ if (!file) { console.error('使い方: npm run backup:verify -- <バックアッ
 try {
   const b = JSON.parse(readFileSync(file, 'utf8')), state = await checkBackup(b);
   console.log(`OK  作成日時 ${b.exported_at}  操作ログ ${b.count}件`);
+  console.log(`  事業者名 ${state.settings?.businessName ?? '(未登録)'}`);
   console.log(`  指紋 ${await logHash(b.rows)}${b.hash ? '' : '(ファイルに記載なし)'}`);
   for (const t of yearTotals(state)) {
     console.log(`  ${t.year}年度  仕訳 ${t.entries}件(取消 ${t.deleted}件)  期末残高合計 借方 ${t.endD.toLocaleString('ja-JP')} / 貸方 ${t.endC.toLocaleString('ja-JP')}`);
