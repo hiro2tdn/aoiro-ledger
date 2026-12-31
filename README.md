@@ -55,6 +55,8 @@ CloudflareのWorkers BuildsでこのリポジトリをWorkerに接続してお�
 | デプロイコマンド | `npx wrangler deploy` |
 | 本番以外のブランチのビルド | 無効 |
 
+プルリクエストでは、GitHub Actionsの `test` が公開用のビルド(公開はしない)とテストを確認します。`main` のルールで `test` の成功を必須にしているため、失敗するとマージできません。
+
 `migrations/` を追加したときは自動では反映されないため、`main` に入れる前にバックアップを取り、`npm run migrate:remote` を実行してください。
 
 ## 構成
