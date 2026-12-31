@@ -556,7 +556,7 @@ pages.backup = () => {
     ${mismatch ? html`<div class="note bad"><p>操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${mismatch.key && html`<p>変わる前のバックアップ: ${mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" id="reset">原因を確認したので警告を解除</button></p></div>`
     : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。手動では「全データを書き出す」を使います。自動保存の設定と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。手動では「全データを書き出す」を使います。自動保存の設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>
     <h2>バックアップファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
     <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>`.s;
@@ -654,7 +654,9 @@ pages.docs = async (name) => {
 };
 
 /* ---------- 画面遷移 ---------- */
-const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], '管理', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類']];
+// メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す(権限の区別ではない)
+const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書']];
+const ADMIN_NAV = ['管理者メニュー', ['backup', 'バックアップ'], ['docs/backup-restore?admin', 'バックアップ・復元手順'], ['docs/system-overview?admin', 'システム概要書']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
@@ -665,7 +667,11 @@ function route() {
   const ready = S.years.size > 0;
   $('#top').hidden = !ready;
   menu(false);
-  $('#nav').innerHTML = html`${NAV.map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === ({ entry: 'journal', edit: 'journal' }[name] ?? name) ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}`.s;
+  // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
+  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal' }[name] ?? name;
+  const admin = ADMIN_NAV.some((n) => n[0] === current);
+  $('#top').classList.toggle('admin', admin);
+  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}<a class="switch" href="#/${admin ? '' : 'backup'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}</a>`.s;
   (ready ? (Object.hasOwn(pages, name) && name !== 'setup' ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
 window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
