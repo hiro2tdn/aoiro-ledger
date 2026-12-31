@@ -678,28 +678,25 @@ function markdown(src, values = {}) {
   }
   return out.join('');
 }
-/** common は、利用者ごとの記入内容を含む段落と表を除く(管理者用) */
-async function readDoc(name, common = false) {
+async function readDoc(name) {
   const res = await fetch(`/docs/${name}.md`).catch(() => null);
   if (!res?.ok) throw new Error('書類を読み込めませんでした。画面を再読込してください。');
-  let src = await res.text();
-  if (common) src = src.split(/\n{2,}/).filter((p) => !['事業者名', ...DOC_FIELDS.map((f) => f.name)].some((n) => p.includes(`〔${n}〕`))).join('\n\n');
-  const { values, missing } = C.fillDoc(S.settings, src);
+  const src = await res.text(), { values, missing } = C.fillDoc(S.settings, src);
   return { body: markdown(src, values), missing };
 }
 const DOC_STYLE = `body{max-width:820px;margin:2em auto;padding:0 1em;font-family:sans-serif;line-height:1.7}article+article{break-before:page;margin-top:4em}
 table{border-collapse:collapse;margin-bottom:1em}th,td{border:1px solid #999;padding:4px 8px;text-align:left;overflow-wrap:anywhere}tr{break-inside:avoid}pre{background:#f3f3f3;padding:1em;white-space:pre-wrap;overflow-wrap:anywhere}
 @media print{body{margin:0;max-width:none;font-size:10pt}article+article{margin-top:0}}`;
 /** 記入内容を差し込んだ書類を、単独で開けるHTMLファイルにする。 */
-async function downloadDocs(names, title, common) {
-  const docs = await Promise.all(names.map((n) => readDoc(n, common))), missing = [...new Set(docs.flatMap((d) => d.missing))];
+async function downloadDocs(names, title) {
+  const docs = await Promise.all(names.map(readDoc)), missing = [...new Set(docs.flatMap((d) => d.missing))];
   if (missing.length && !await dialog(html`<h3>未入力の項目があります</h3><p>${missing.join('、')}</p><p>未入力の項目は〔 〕のまま残ります。</p>`, { ok: 'このままダウンロード' })) return;
   download(`${title}_${today()}.html`, html`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>${new Safe(DOC_STYLE)}</style></head><body>${docs.map((d) => html`<article>${new Safe(d.body)}</article>`)}</body></html>`.s, 'text/html;charset=utf-8');
 }
-const onDownload = (names, title, common = false) => $('#dl').addEventListener('click', async (ev) => {
+const onDownload = (names, title) => $('#dl').addEventListener('click', async (ev) => {
   const b = ev.currentTarget;
   b.disabled = true;
-  try { await downloadDocs(names, title, common); } catch (e) { await alertBox(e.message); } finally { b.disabled = false; }
+  try { await downloadDocs(names, title); } catch (e) { await alertBox(e.message); } finally { b.disabled = false; }
 });
 function docsForm() {
   const d = S.settings.docs ?? {};
@@ -712,7 +709,7 @@ function docsForm() {
   });
 }
 pages.docs = async (name, q) => {
-  const admin = ME.admin && q.has('admin'); // 管理者メニューから開いたときは、利用者用の画面へ移るボタンを出さない
+  const admin = ME.admin && q.has('admin') && name === 'backup-restore'; // 管理者メニューから開いたときは、本文だけを出す。記入・ダウンロード・印刷は利用者用の画面で行う
   if (name === 'edit') return docsForm();
   if (!DOCS[name]) {
     const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
@@ -725,18 +722,19 @@ pages.docs = async (name, q) => {
   }
   const at = location.hash;
   let d;
-  try { d = await readDoc(name, admin); } catch (e) { d = { body: esc(e.message), missing: [] }; }
+  try { d = await readDoc(name); } catch (e) { d = { body: esc(e.message), missing: [] }; }
   if (location.hash !== at) return; // 読み込み中に別の画面へ移った
-  main.innerHTML = html`<div class="row between no-print">${admin ? html`<span></span>` : html`<a href="#/docs">書類の一覧</a>`}<div class="row">${!admin && html`<a class="btn" href="#/docs/edit">記入内容を入力</a>`}<button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>
+  main.innerHTML = html`${!admin && html`<div class="row between no-print"><a href="#/docs">書類の一覧</a><div class="row"><a class="btn" href="#/docs/edit">記入内容を入力</a><button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>`}
     ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
-  onDownload([name], DOCS[name], admin);
+  if (admin) return;
+  onDownload([name], DOCS[name]);
   $('#print').addEventListener('click', () => print());
 };
 
 /* ---------- 画面遷移 ---------- */
 // メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す。管理者用は管理者にだけ出す
 const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
-const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore?admin', '復元手順'], ['docs/system-overview?admin', 'システム概要書']];
+const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore?admin', '復元手順']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
