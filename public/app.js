@@ -533,6 +533,20 @@ pages.history = (_, q) => {
   $('#csv').addEventListener('click', () => download(`訂正削除履歴_${year}.csv`, C.historyCsv(S, year)));
 };
 
+async function checkFile(content) {
+  let b;
+  try { b = JSON.parse(content); } catch { throw new Error('書き出したファイル(JSON)ではありません'); }
+  await C.checkBackup(b); // ファイルの問題を、通信の失敗より先に知らせる
+  const r = await C.compareBackup(b, (await api('/api/log')).rows); // 他のタブや端末での登録も含めて比べる
+  const count = (t) => (t ? `${yen(t.entries)}件(取消 ${yen(t.deleted)}件)` : '—'), end = (t) => (t ? `${yen(t.endD)} / ${yen(t.endC)}` : '—');
+  return html`${r.diff
+    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</div>`
+    : html`<div class="note ok">ファイルは壊れておらず、操作ログ${yen(b.rows.length)}件はすべて今の帳簿と一致しました。</div>`}
+    <dl><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
+    <div class="scroll"><table><thead><tr><th>年度</th><th class="n">仕訳(ファイル)</th><th class="n">仕訳(今の帳簿)</th><th class="n">期末残高 借方 / 貸方(ファイル)</th><th class="n">期末残高 借方 / 貸方(今の帳簿)</th></tr></thead>
+    <tbody>${r.years.map((y) => html`<tr><td>${y.year}</td><td class="n">${count(y.file)}</td><td class="n">${count(y.now)}</td><td class="n">${end(y.file)}</td><td class="n">${end(y.now)}</td></tr>`)}</tbody></table></div>
+    ${!r.diff && r.added > 0 && html`<p class="muted small">ファイルを書き出した後に${yen(r.added)}件の操作があるため、件数や残高が違うことがあります。</p>`}`.s;
+}
 pages.backup = () => {
   const behind = backup ? rows.length - backup.seq : rows.length;
   main.innerHTML = html`<h1>バックアップ</h1>${backupStale() ? html`<div class="note bad">${backup ? '自動バックアップが3日以上確認できていません。Cloudflareの管理画面でCronの実行履歴を確認してください。' : 'バックアップはまだ作成されていません。毎日 3:15 に自動で作成されます。'}</div>` : html`<div class="note ok">自動バックアップは正常です。</div>`}
@@ -543,7 +557,17 @@ pages.backup = () => {
     : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
     <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「全データを書き出す」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
-    <h2>書き出したデータの取り込み</h2><p>取り込めるのは空の帳簿だけです。今の帳簿は上書きされません。本番に触れずに内容を確かめる方法は、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「3. 復元テスト」にあります。</p>`.s;
+    <h2>バックアップファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。年1回以上の復元テストに使います。</p>
+    <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
+    <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>`.s;
+  $('#check').addEventListener('change', async (ev) => {
+    const input = ev.target, file = input.files[0], out = $('#checked');
+    if (!file) return;
+    input.disabled = true; out.textContent = '確認中…';
+    try { out.innerHTML = html`<h3>${file.name}</h3>`.s + await checkFile(await file.text()); }
+    catch (e) { out.innerHTML = html`<h3>${file.name}</h3><div class="note bad">確認できませんでした。${e.message}</div>`.s; }
+    finally { input.disabled = false; input.value = ''; }
+  });
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try { await api('/api/backup', {}); await load(); toast('バックアップしました'); route(); } catch (e) { ev.target.disabled = false; alertBox(e.message); }
