@@ -133,7 +133,7 @@ const flags = (e) => [
   e.cur.source === 'opening' && html`<span class="tag">開始残高</span> `,
 ];
 const warnBox = (list, cls = 'warn') => list.length > 0 && html`<div class="note ${cls}"><ul>${list.map((w) => html`<li>${w}</li>`)}</ul></div>`;
-const caption = (extra = '') => html`<p class="muted small">${S.settings.businessName} / ${year}年分 / 出力 ${dt(C.jstNow())}${extra}</p>`;
+const caption = (extra = '') => html`<p class="muted small">${S.settings.businessName} / ${year}年分<span class="print-only"> / 出力 ${dt(C.jstNow())}</span>${extra}</p>`;
 
 function journalTable(entries) {
   if (!entries.length) return html`<p class="muted">該当する仕訳はありません。</p>`;
@@ -168,13 +168,13 @@ async function importFile(content) {
 pages.setup = () => {
   const y = Math.max(2026, Number(today().slice(0, 4))); // 2026年分から対応している
   main.innerHTML = html`<h1>初期設定</h1>
-  <p>最初に記帳する年度と事業者名を登録します。勘定科目は初期セットが用意され、後から追加・名称変更できます。</p>
+  <p>最初に記帳する年度と事業者名を登録します。勘定科目は標準のものが用意され、後から追加や名称変更ができます。</p>
   <form class="panel"><div class="row">
     <label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60"></label>
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
-  <details><summary>書き出したデータを取り込む</summary><p>「帳簿データの控え」画面で書き出したファイルや、アプリの管理者から受け取ったバックアップから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
+  <details><summary>書き出したデータを取り込む</summary><p>「帳簿データの控え」画面で書き出したファイルか、アプリの管理者から受け取ったバックアップを選ぶと、帳簿全体を取り込みます。</p>
   <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p></details>${ME.admin && html`<p><a href="#/users">管理者メニューへ</a></p>`}`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
@@ -194,8 +194,8 @@ pages.setup = () => {
 function statusBox() {
   const st = C.inputStatus(S, today()), over = st.missing.filter((m) => m.over), soon = st.missing.filter((m) => !m.over);
   return html`<dl class="inline"><dt>最終入力日時</dt><dd>${st.last ? dt(st.last) : 'まだ入力がありません'}</dd><dt>最後の取引日</dt><dd>${st.lastDate ? ymd(st.lastDate) : '—'}</dd></dl>
-  ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => ymd(m.month)).slice(-12).join('、')}</div>`}
-  ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${ymd(m.month)}(月初の取引は${ymd(m.deadline)}まで)`).join('、')}</div>`}`;
+  ${over.length > 0 && html`<div class="note bad">取引の入力がなく、1日の取引の入力期限を過ぎた月: ${over.map((m) => ymd(m.month)).slice(-12).join('、')}</div>`}
+  ${soon.length > 0 && html`<div class="note warn">取引の入力がない月: ${soon.map((m) => `${ymd(m.month)}(1日の取引の入力期限は${ymd(m.deadline)})`).join('、')}</div>`}`;
 }
 /** 記録の異常に気づいた人への案内。管理者本人には、対応する画面を示す */
 const askAdmin = () => (ME.admin ? html`入力を続けずに、管理者メニューの<a href="#/backup">バックアップ</a>で確認してください。` : '入力を続けずに、アプリの管理者へ連絡してください。');
@@ -206,14 +206,14 @@ const needsAdmin = () => ME.admin && (mismatch || !ledgers || ledgers.some((l) =
 
 pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
-  if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で繰越をやり直してください。`);
+  if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で開始残高を訂正してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
   main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/new">仕訳を入力</a></div>${caption()}${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
     <h2>入力状況</h2>${statusBox()}
-    <p>遅延入力の仕訳: ${st.late ? html`<a href="#/journal?late=1&all=1">${st.late}件</a>` : '0件'}</p>
+    <p>遅延入力(取引日から2か月を過ぎて登録)の仕訳: ${st.late ? html`<a href="#/journal?late=1&all=1">${st.late}件</a>` : '0件'}</p>
     <h2>最近入力した仕訳</h2>${journalTable(C.entriesOf(S, year).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 8))}`.s;
 };
 
@@ -235,7 +235,7 @@ function entryForm(src, editing = null) {
     <datalist id="partners">${[...new Set(C.entriesOf(S).map((e) => e.cur.partner).filter(Boolean))].map((p) => html`<option value="${p}">`)}</datalist></div>
   <div class="slip"><div class="sides"><section data-side="D"><h2>借方</h2><div class="lines"></div><div class="sum"><span>借方合計</span><span class="t"></span></div><p><button type="button" data-add="D">行を追加</button></p></section>
   <section data-side="C"><h2>貸方</h2><div class="lines"></div><div class="sum"><span>貸方合計</span><span class="t"></span></div><p><button type="button" data-add="C">行を追加</button></p></section></div>
-  ${!opening && html`<div class="row taxrow"><span class="small muted">課税区分の行に消費税行を追加:</span><button type="button" data-tax="in">税込金額から分割</button><button type="button" data-tax="ex">税抜金額に上乗せ</button></div>`}
+  ${!opening && html`<div class="row taxrow"><span class="small muted">消費税の行を自動で追加:</span><button type="button" data-tax="in">税込で入力した</button><button type="button" data-tax="ex">税抜で入力した</button></div>`}
   <div id="diff" class="note" aria-live="polite"></div></div>
   ${editing && html`<label class="f reason">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200"></label>`}
   <p class="actions row"><button class="primary" name="go">${editing ? '訂正を登録' : '登録'}</button>${editing && html`<a class="btn" href="#/entry/${editing.id}">やめる</a>`}</p></form>`.s;
@@ -282,7 +282,7 @@ function entryForm(src, editing = null) {
     else if (b?.dataset.del) lines.splice(Number(b.dataset.del), 1);
     else if (b?.dataset.tax) {
       const next = C.addTaxLines(S, lines, b.dataset.tax === 'in');
-      if (next.length === lines.length) { toast('追加できる行がありません。課税の税区分と金額を入れてください(税行がある区分は対象外)'); return; }
+      if (next.length === lines.length) { toast('消費税の行を追加できません。税区分が「課税…」の行に金額を入力してください。消費税の行がすでにある場合は追加しません'); return; }
       lines = next;
     } else return;
     draw();
@@ -303,10 +303,10 @@ function entryForm(src, editing = null) {
 /* 仕訳のCSV取込 */
 pages.import = () => {
   main.innerHTML = html`<h1>CSV取込</h1>
-    <p>CSVファイルの仕訳をまとめて登録します。ファイルを選ぶと内容を検査して表示します。「登録」を押すまで帳簿には記録されません。</p>
+    <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に取り込めるのは${C.IMPORT_MAX}件までです。</p>
     <p class="row"><label class="f">CSVファイル<input type="file" id="file" accept=".csv,text/csv"></label><button id="sample">見本をダウンロード</button></p>
     <div id="result" aria-live="polite"></div>
-    <p class="muted small">列の意味は<a href="#/docs/operation-manual">操作説明書</a>にあります。一度に取り込めるのは${C.IMPORT_MAX}件までです。</p>`.s;
+    <p class="muted small">列の意味は<a href="#/docs/operation-manual">操作説明書</a>にあります。</p>`.s;
   const box = $('#result');
   $('#sample').addEventListener('click', () => download('仕訳取込_見本.csv', `\ufeff${C.IMPORT_COLUMNS.join(',')}\r\n1,${year}/01/31,売掛金,110000,対象外,売上,100000,課税売上10%,1月分,見本商事,通常\r\n1,${year}/01/31,,,,仮受消費税,10000,課税売上10%,1月分,見本商事,通常\r\n`));
   $('#file').addEventListener('change', async (ev) => {
@@ -458,7 +458,7 @@ pages.tax = () => {
     ${rows3.map(([n, f]) => html`<tr><td>${n}</td>${t.schemes.map((s) => html`<td class="n">${yen(f(s))}</td>`)}</tr>`)}<tr class="total"><td>納付税額 合計</td>${t.schemes.map((s) => html`<td class="n">${yen(s.total)}</td>`)}</tr>
     <tr><td>適用できる年分</td>${t.schemes.map((s) => html`<td class="n">${s.to === 9999 ? '届出が必要' : `${s.from}〜${s.to}年`}</td>`)}</tr></tbody></table></div>
     <p class="muted small">国税・地方税をそれぞれ百円未満切捨てで計算するため、「仮受消費税×割合」より少し小さくなることがあります。貸倒れ、売上返還、中間納付、一般課税には対応していません。確定額は申告書作成コーナーの結果を使ってください。</p>
-    <h2>決算整理仕訳</h2>${d ? html`<p>仮受・仮払消費税を精算し、納付税額(${sel.name}: ${yen(sel.total)}円)を未払消費税に計上する仕訳を作ります。差額は雑収入(不足時は雑費)になります。すべての取引を入力した後に実行してください。</p><p><button id="draft" class="primary">仕訳入力に反映</button></p>` : html`<p class="muted">精算する仮受・仮払消費税の残高はありません。</p>`}`.s;
+    <h2>決算整理仕訳</h2>${d ? html`<p>仮受・仮払消費税を精算し、納付税額(${sel.name}: ${yen(sel.total)}円)を未払消費税に計上する仕訳を作ります。差額は雑収入(不足時は雑費)になります。すべての取引を入力した後に作ってください。ボタンを押すと仕訳入力の画面が開き、そこで「登録」を押すまで記録されません。</p><p><button id="draft" class="primary">決算整理仕訳を作る</button></p>` : html`<p class="muted">精算する仮受・仮払消費税の残高はありません。</p>`}`.s;
   $('#draft')?.addEventListener('click', () => { draft = d; location.hash = '#/new'; });
 };
 
@@ -467,7 +467,7 @@ pages.assets = (id) => {
   if (id && id !== 'new' && !a) return notFound();
   if (!id) {
     main.innerHTML = html`<div class="row between head"><h1>減価償却資産</h1><a class="btn primary" href="#/assets/new">資産を登録</a></div>
-    <p>決算書の「減価償却費の計算」へ転記する内容を登録します。償却額は年ごとに入力してください。償却費の仕訳は「仕訳入力」で別に登録します。</p>
+    <p>決算書に転記する資産と、年ごとの償却額を登録します。償却費の仕訳は自動では作られないので、「仕訳入力」で登録してください。</p>
     ${S.assets.size ? html`<div class="scroll"><table><thead><tr><th>名称</th><th>取得日</th><th class="n">取得価額</th><th class="n">耐用年数</th><th>入力済みの年</th></tr></thead><tbody>${[...S.assets].map(([k, x]) => html`<tr><td><a href="#/assets/${k}">${x.name}</a></td><td>${ymd(x.acquired)}</td><td class="n">${yen(x.cost)}</td><td class="n">${x.life}年</td><td>${x.years.map((y) => y.year).join('、') || 'なし'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">登録された資産はありません。</p>`}`.s;
     return;
   }
@@ -493,7 +493,7 @@ pages.accounts = (code) => {
   const kName = (x) => KESSAN_BY_CATEGORY[x.category].find(([k]) => k === x.kessan)?.[1];
   if (!code) {
     main.innerHTML = html`<div class="row between head"><h1>勘定科目</h1><a class="btn primary" href="#/accounts/new">科目を追加</a></div>${Object.entries(CATEGORIES).map(([c, n]) => html`<h2>${n}</h2><div class="scroll"><table><thead><tr><th>コード</th><th>科目名</th><th>決算書の対応欄</th><th>既定の税区分</th><th></th></tr></thead><tbody>
-    ${C.sortedAccounts(S).filter((x) => x.category === c).map((x) => html`<tr><td>${x.code}</td><td>${accLink(x.code)} ${!x.active && html`<span class="tag void-tag">停止中</span>`}</td><td>${kName(x)}</td><td>${TAX_CODES[x.defaultTax].name}</td><td><a href="#/accounts/${x.code}">変更</a></td></tr>`)}</tbody></table></div>`)}`.s;
+    ${C.sortedAccounts(S).filter((x) => x.category === c).map((x) => html`<tr><td>${x.code}</td><td>${accLink(x.code)} ${!x.active && html`<span class="tag void-tag">使用しない</span>`}</td><td>${kName(x)}</td><td>${TAX_CODES[x.defaultTax].name}</td><td><a href="#/accounts/${x.code}">変更</a></td></tr>`)}</tbody></table></div>`)}`.s;
     return;
   }
   const x = a ?? { category: 'expense', kessan: 'free', defaultTax: 'p10', active: true };
@@ -521,12 +521,12 @@ pages.years = () => {
     const v = S.years.get(String(y)), st = C.openingStatus(S, y), o = C.openingEntry(S, y);
     return html`<section class="panel"><h2>${y}年</h2><form data-year="${y}"><div class="row"><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(v.scheme)}</select></label>
       <label class="f">基準期間(${y - 2}年)の課税売上高<input class="amt" name="baseSales" inputmode="numeric" placeholder="${ys.includes(y - 2) ? '帳簿から集計' : '未入力'}" value="${yen(v.baseSales)}"></label><button>設定を保存</button></div></form>
-      <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>` : st === 'stale' ? html`<button class="primary" data-carry="${y}">最新の${y - 1}年期末残高に訂正</button>` : st === 'na' && !o ? html`<button data-open="${y}">開始残高を入力</button>` : ''}</p></section>`;
+      <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>` : st === 'stale' ? html`<button class="primary" data-carry="${y}">${y - 1}年の期末残高に合わせて訂正</button>` : st === 'na' && !o ? html`<button data-open="${y}">開始残高を入力</button>` : ''}</p></section>`;
   })}
   <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
-  <p class="muted small">繰越後に前年の仕訳を訂正した場合は「前年期末と不一致」と表示されます。訂正を実行すると、開始残高の仕訳に履歴が残ります。経理方式は税抜経理です。</p>
+  <p class="muted small">繰越した後に前年の仕訳を訂正すると、開始残高が「前年期末と不一致」になります。その横に出るボタンで訂正してください。</p>
   <h2>事業者名</h2><form id="biz" class="panel"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
-  const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してから繰越すことを推奨します。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
+  const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。先に「消費税」画面で決算整理仕訳を登録することをおすすめします。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
   $$('[data-year]').forEach((f) => onSubmit(f, async (d) => {
     if (await commit([{ kind: 'year', op: 'update', key: f.dataset.year, data: { scheme: d.scheme, baseSales: parseAmount(d.baseSales) } }], '設定を保存しました')) route();
   }));
@@ -583,14 +583,13 @@ async function checkFile(content) {
     ${!r.diff && r.added > 0 && html`<p class="muted small">ファイルを書き出した後に${yen(r.added)}件の操作があるため、件数や残高が違うことがあります。</p>`}`.s;
 }
 pages.data = () => {
-  main.innerHTML = html`<h1>帳簿データの控え</h1><p>自分の帳簿の全データを、登録日時や訂正・取消の履歴も含めて1つのファイルに書き出します。自動のバックアップはアプリの管理者が行うので、書き出しは手元にも残したいときだけで構いません。</p>
+  main.innerHTML = html`<h1>帳簿データの控え</h1><p>自分の帳簿の全データを、訂正・取消の履歴も含めて1つのファイルに書き出します。バックアップはアプリの管理者が行うので、手元にも残したいときだけ使ってください。</p>
     <p class="row"><button class="primary" id="dl">全データを書き出す</button></p>
-    <h2>書き出したファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
+    <h2>書き出したファイルを確認</h2><p>ファイルが壊れていないか、今の帳簿と一致するかを調べます。帳簿は変わりません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
-    <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>
     <h2>改ざんの確認</h2>
-    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。${askAdmin()}${mismatch.local && !ME.admin && html`<p>一致しないのは、このブラウザの控えだけです。</p><p><button class="danger" id="forget">管理者と原因を確認したので警告を解除</button></p>`}</div>` : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
-    <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>`.s;
+    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。${askAdmin()}${mismatch.local && !ME.admin && html`<p>一致しないのは、このブラウザの控えだけです。管理者と原因を確認してから解除してください。</p><p><button class="danger" id="forget">警告を解除</button></p>`}</div>` : html`<div class="note ok">帳簿の記録が後から書き換えられていないかを、自動で確認しています。異常はありません。</div>`}
+    <details><summary>確認に使う値</summary><dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>指紋(SHA-256)</dt><dd class="hash" id="hash"></dd></dl></details>`.s;
   $('#check').addEventListener('change', async (ev) => {
     const input = ev.target, file = input.files[0], out = $('#checked');
     if (!file) return;
@@ -615,13 +614,13 @@ async function saveUser(body, message) {
   try { ({ ledgers } = await api('/api/ledgers', body)); toast(message); route(); } catch (e) { await alertBox(e.message); }
 }
 pages.users = () => {
-  main.innerHTML = html`<h1>利用者</h1><p>利用者は、それぞれ自分の帳簿だけを使います。ほかの人の帳簿は、管理者も含めて画面には表示しません。</p>
+  main.innerHTML = html`<h1>利用者</h1><p>登録した人は、それぞれ自分の帳簿だけを使えます。</p>
     ${!ledgers ? LIST_ERROR : html`<div class="scroll"><table><thead><tr><th>メールアドレス</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>${ledgers.map((l) => html`<tr><td>${l.email}</td>
       <td>${l.admin ? '管理者' : !l.active ? '停止中' : l.count ? '利用中' : '初期設定前'}</td><td>${l.createdAt ? ymd(l.createdAt.slice(0, 10)) : '—'}</td>
       <td>${!l.admin && html`<div class="row"><button data-mail="${l.id}">アドレスを変更</button><button data-active="${l.id}">${l.active ? '停止' : '再開'}</button></div>`}</td></tr>`)}</tbody></table></div>
     <h2>利用者を追加</h2><form id="add" class="panel"><div class="row"><label class="f grow">メールアドレス<input class="wide" type="email" name="email" required maxlength="254" autocomplete="off"></label><button class="primary">追加</button></div></form>
     <p>追加した人がログインできるように、Cloudflareの管理画面のAccessのポリシーにも同じメールアドレスを追加してください。</p>
-    <p class="muted small">停止すると、その人は帳簿を開けなくなります。保存期間があるため、帳簿とバックアップは消えません。</p>`}`.s;
+    <p class="muted small">停止すると、その人は帳簿を開けなくなります。データは消えません。</p>`}`.s;
   const find = (id) => ledgers.find((l) => l.id === Number(id));
   if (ledgers) onSubmit($('#add'), (d) => saveUser({ email: d.email }, '利用者を追加しました'));
   $$('[data-active]').forEach((b) => b.addEventListener('click', async () => {
@@ -642,10 +641,10 @@ pages.backup = () => {
   const [cls, name] = bad.length ? ['bad', '控えと不一致'] : stale.length ? ['bad', '保存できていません'] : checked ? ['ok', '正常'] : ['', '次の自動実行を待っています'];
   main.innerHTML = html`<h1>バックアップ</h1><p>利用者全員のデータを、毎日 3:15 に自動で保存します。</p>${!ledgers && LIST_ERROR}
     ${stale.length > 0 && html`<div class="note bad">3日以上、自動バックアップを確認できていません${stale.length < used.length && `(${stale.map((l) => l.email).join('、')})`}。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
-    ${bad.map((l) => html`<div class="note bad"><p>${l.email} の帳簿の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
-    ${ledgers && html`<dl><dt>状態</dt><dd class="state ${cls}">${name}</dd><dt>最終確認</dt><dd>${checked ? dt(checked) : '—'}</dd><dt>最終保存</dt><dd>${saved ? dt(saved) : '—'}</dd></dl>`}
+    ${bad.map((l) => html`<div class="note bad"><p>${l.email} の帳簿の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">警告を解除</button></p></div>`)}
+    ${ledgers && html`<dl><dt>状態</dt><dd class="state ${cls}">${name}</dd><dt>最終確認</dt><dd>${checked ? dt(checked) : '—'}</dd><dt>最終保存</dt><dd>${saved ? dt(saved) : '—'}(変更があったときだけ保存)</dd></dl>`}
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、Google Driveにも毎月保存します(設定方法は<a href="https://github.com/hiro2tdn/aoiro-ledger#google-driveへの自動保存" target="_blank" rel="noopener">README</a>)。復元の方法は<a href="#/docs/backup-restore?admin">復元手順</a>にあります。</p>`.s;
+    <p>保存先は、帳簿と同じCloudflareアカウントです。アカウントが使えなくなる場合に備え、Google Driveにも毎月保存してください(設定方法は<a href="https://github.com/hiro2tdn/aoiro-ledger#google-driveへの自動保存" target="_blank" rel="noopener">README</a>)。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
@@ -702,9 +701,9 @@ const onDownload = (names, title) => $('#dl').addEventListener('click', async (e
 });
 function docsForm() {
   const d = S.settings.docs ?? {};
-  main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容を書類の〔 〕に差し込みます。空欄のまま保存し、後から入力することもできます。</p>
+  main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容が書類に反映されます。分からない項目は空欄のまま保存し、後から入力できます。</p>
     <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<div class="docfield"><div><label for="doc-${f.key}">${f.name}</label><p id="hint-${f.key}" class="muted small">${f.hint}</p></div>${f.type === 'date' ? dateInput(f.key, d[f.key], { id: `doc-${f.key}`, describedby: `hint-${f.key}` }) : html`<input id="doc-${f.key}" name="${f.key}" maxlength="200" value="${d[f.key]}" aria-describedby="hint-${f.key}">`}</div>`)}</div>
-    <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。変更の履歴が残り、後から消せません。</p>
+    <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。</p>
     <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
   onSubmit($('form'), async (f) => {
     if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: f } }], '記入内容を保存しました')) location.hash = '#/docs';
@@ -715,9 +714,9 @@ pages.docs = async (name, q) => {
   if (name === 'edit') return docsForm();
   if (!DOCS[name]) {
     const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
-    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力しておけば、この画面でいつでも表示・印刷できます。ダウンロードは必要なときだけで構いません。</p>
+    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。日付や責任者を入力すると、書類に反映されます。</p>
       ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
-      <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を入力</a><button id="dl" class="${empty.length ? '' : 'primary'}">まとめてダウンロード</button></p>
+      <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を${empty.length ? '入力' : '変更'}</a><button id="dl" class="${empty.length ? '' : 'primary'}">まとめてダウンロード</button></p>
       <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a>${k === 'backup-restore' && '(アプリの管理者が行う作業の手順)'}</li>`)}</ul>`.s;
     onDownload(Object.keys(DOCS), 'システム関係書類');
     return;

@@ -242,7 +242,9 @@ body:has(#top[hidden]) { display: block; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 
 /* ブラウザの印刷機能で書面に出力できるようにする */
+.print-only { display: none; }
 @media print {
+  .print-only { display: inline; }
   body { display: block; font-size: 10pt; }
   #top, #toast, button, .btn, form.filter, .no-print { display: none !important; }
   main { padding: 0; max-width: none; }

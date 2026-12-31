@@ -235,7 +235,7 @@ export function entryWarnings(state, d, today, id = null) {
     const ls = side(d, s).filter((l) => l.tax === code);
     if (!t.type || !ls.length) continue;
     const tax = sum(ls.filter((l) => isTaxLine(state, l)), (l) => l.amount), base = sum(ls, (l) => l.amount) - tax;
-    if (Math.abs(base * t.pct / 100 - tax) > ls.length) w.push(`${t.name}: 本体 ${yen(base)}円に対して消費税の行が ${yen(tax)}円です。「消費税行を追加」を確認してください。`);
+    if (Math.abs(base * t.pct / 100 - tax) > ls.length) w.push(`${t.name}: 本体 ${yen(base)}円に対して消費税の行が ${yen(tax)}円です。金額を確認してください。`);
   }
   return w;
 }
