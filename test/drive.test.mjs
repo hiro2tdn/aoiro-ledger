@@ -9,7 +9,7 @@ const src = readFileSync(new URL('../scripts/google-drive-backup.gs', import.met
 const row = (seq) => ({ seq, at: '2027-01-01T10:00:00+09:00', actor: 't', kind: 'settings', key: 'main', rev: seq, op: seq === 1 ? 'create' : 'update', reason: '', data: `{"businessName":"見本${seq}"}` });
 
 /** Google Apps Scriptの代わり */
-function gas(reply) {
+function gas(reply, ledgers = [1]) {
   const props = { LEDGER_URL: 'https://ledger.example/', CF_ACCESS_CLIENT_ID: 'id', CF_ACCESS_CLIENT_SECRET: 'secret' }, files = [], triggers = [], calls = [];
   let folder = null, n = 0;
   const makeFolder = () => (folder = {
@@ -20,7 +20,7 @@ function gas(reply) {
   const ctx = vm.createContext({
     console: { log() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, setProperties: (o) => Object.assign(props, o) }) },
-    UrlFetchApp: { fetch: (url, o) => { calls.push({ url, o }); const [code, text] = reply(); return { getResponseCode: () => code, getBlob: () => ({ getBytes: () => [...new Int8Array(Buffer.from(text))], setName(name) { this.name = name; return this; } }) }; } },
+    UrlFetchApp: { fetch: (url, o) => { calls.push({ url, o }); const [code, text] = url.endsWith('/api/ledgers') ? [200, JSON.stringify({ ledgers })] : reply(url); return { getResponseCode: () => code, getBlob: () => ({ getBytes: () => [...new Int8Array(Buffer.from(text))], setName(name) { this.name = name; return this; } }) }; } },
     DriveApp: { getFolderById: () => { if (!folder) throw new Error('none'); return folder; }, createFolder: makeFolder },
     ScriptApp: { getProjectTriggers: () => [...triggers], deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1), newTrigger: () => builder },
     Utilities: { formatDate: () => `20270101-04000${n++}` },
@@ -36,7 +36,7 @@ test('Google Driveへの保存: 変更があったときだけ保存し、毎月
   assert.equal(g.files.length, 1);
   assert.equal(g.files[0].text, text);
   assert.equal(g.triggers.length, 1);
-  assert.equal(g.calls[0].url, 'https://ledger.example/api/backup');
+  assert.equal(g.calls[1].url, 'https://ledger.example/api/backup?ledger=1');
   assert.equal(g.calls[0].o.headers['CF-Access-Client-Secret'], 'secret');
   rows = [row(1), row(2)]; text = JSON.stringify(await makeBackup(rows, 'x'));
   g.ctx.backup();
@@ -65,4 +65,15 @@ test('Google Driveへの保存: 拒否・ログイン画面・破損は保存せ
   const g = gas(() => [200, JSON.stringify(good)]);
   g.props.CF_ACCESS_CLIENT_SECRET = '';
   assert.throws(() => g.ctx.backup(), /CF_ACCESS_CLIENT_SECRET/);
+});
+
+test('Google Driveへの保存: 帳簿ごとに分け、1つが失敗しても残りを保存する', async () => {
+  const text = async (n) => JSON.stringify(await makeBackup(Array.from({ length: n }, (_, i) => row(i + 1)), 'x'));
+  const t1 = await text(1), t3 = await text(3), g = gas((url) => (url.endsWith('=1') ? [200, t1] : url.endsWith('=3') ? [200, t3] : [500, '']), [1, 2, 3]);
+  assert.throws(() => g.ctx.backup(), /帳簿2/);
+  assert.deepEqual(g.files.map((f) => f.text), [t1, t3]);
+  assert.match(g.files[0].name, /^ledger-\d{8}-/);
+  assert.match(g.files[1].name, /^ledger-3-/);
+  assert.throws(() => g.ctx.backup(), /帳簿2/);
+  assert.equal(g.files.length, 2); // 変更がない帳簿は増やさない
 });

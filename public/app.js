@@ -17,7 +17,8 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 /* ---------- 状態と通信 ---------- */
 const main = $('#main');
 // 操作ログの指紋の控え。サーバー側の控えとは別に、このブラウザにも残す
-const MARK = 'logMark';
+const markKey = () => (ME.ledger === 1 ? 'logMark' : `logMark:${ME.ledger}`); // 1台を複数の利用者で使っても混ざらないよう、帳簿ごとに分ける
+let ME = null, ledgers = null; // 利用者の情報と、管理者だけが読む全帳簿のバックアップの状況
 let mismatch = null;
 let rows = [], S = C.emptyState(), backup = null, year = null, draft = null;
 const today = () => C.jstNow().slice(0, 10);
@@ -31,21 +32,24 @@ async function api(path, body) {
   if (!res.ok || !data) throw Object.assign(new Error(data?.error ?? '応答が不正です。画面を再読込してください。'), { stale: data?.stale });
   return data;
 }
+const resetCount = () => backup?.resets?.length ?? 0;
 async function saveMark() {
   if (mismatch) return;
-  try { localStorage.setItem(MARK, JSON.stringify({ seq: rows.length, hash: await C.logHash(rows) })); } catch (e) { console.warn(e); }
+  try { localStorage.setItem(markKey(), JSON.stringify({ seq: rows.length, hash: await C.logHash(rows), resets: resetCount() })); } catch (e) { console.warn(e); }
 }
 /** 控えの時点までの操作ログが変わっていないか確認し、変わっていなければ控えを進める。 */
 async function verifyLog(mark) {
   mismatch = null;
+  if (resetCount() > (mark?.resets ?? 0)) mark = null; // 控えた後に、管理者が原因を確認して警告を解除した
   for (const m of [backup?.mismatch, backup?.hash && backup, mark]) if (m && !await C.matchesMark(rows, m)) { mismatch = m; return; }
   await saveMark();
 }
 async function load() {
-  const mark = JSON.parse(localStorage.getItem(MARK)); // 他のタブの登録と前後しないよう、通信の前に読む
+  const marks = { ...localStorage }; // 他のタブの登録と前後しないよう、通信の前に読む
   const d = await api('/api/log');
-  rows = d.rows; backup = d.backup; S = C.buildState(rows);
-  await verifyLog(mark);
+  rows = d.rows; backup = d.backup; ME = d.user; S = C.buildState(rows);
+  await verifyLog(JSON.parse(marks[markKey()] ?? null));
+  if (ME.admin) ledgers = (await api('/api/ledgers').catch((e) => { console.warn(e); return {}; })).ledgers ?? null;
   const years = [...S.years.keys()].sort();
   if (!S.years.has(String(year))) {
     const saved = localStorage.getItem('year'), now = today().slice(0, 4);
@@ -162,7 +166,7 @@ async function importFile(content) {
   if (location.hash.replace(/^#\/?/, '')) location.hash = '#/'; else route();
 }
 pages.setup = () => {
-  const y = 2026; // 2026年分から使用する
+  const y = Math.max(2026, Number(today().slice(0, 4))); // 2026年分から対応している
   main.innerHTML = html`<h1>初期設定</h1>
   <p>最初に記帳する年度と事業者名を登録します。勘定科目は初期セットが用意され、後から追加・名称変更できます。</p>
   <form class="panel"><div class="row">
@@ -170,8 +174,8 @@ pages.setup = () => {
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
-  <details><summary>管理者用: 書き出したデータを取り込む</summary><p>「バックアップ」画面で書き出したファイルから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
-  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p></details>`.s;
+  <details><summary>書き出したデータを取り込む</summary><p>「帳簿データの控え」画面で書き出したファイルや、管理者から受け取ったバックアップから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
+  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p></details>${ME.admin && html`<p><a href="#/users">管理者メニューへ</a></p>`}`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
   onSubmit(f, async (d) => {
@@ -193,13 +197,16 @@ function statusBox() {
   ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => ymd(m.month)).slice(-12).join('、')}</div>`}
   ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${ymd(m.month)}(月初の取引は${ymd(m.deadline)}まで)`).join('、')}</div>`}`;
 }
-const backupStale = () => !backup || Date.now() - Date.parse(backup.checkedAt) > 3 * 86400000;
+/** 自動バックアップが3日以上止まっているか。まだ何も登録していない帳簿は対象にしない */
+const isStale = (l) => (l.admin || l.count > 0) && Date.now() - Date.parse(l.backup?.checkedAt ?? l.createdAt ?? 0) > 3 * 86400000;
+/** 管理者が対応する異常があるか */
+const needsAdmin = () => ME.admin && (mismatch || !ledgers || ledgers.some((l) => l.backup?.mismatch || isStale(l)));
 
 pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で繰越をやり直してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
-  main.innerHTML = html`<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
+  main.innerHTML = html`${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
@@ -548,14 +555,14 @@ pages.history = () => {
   const revs = changed.flatMap((e) => e.revs.slice(1).map((r) => ({ e, r }))).sort((a, b) => b.r.seq - a.r.seq);
   const brief = (d, seq) => html`${ymd(d.date)} ${d.description} ${d.partner && `/ ${d.partner}`}<br>${['D', 'C'].map((s) => html`${s === 'D' ? '借' : '貸'} ${d.lines.filter((l) => l.side === s).map((l) => `${C.accountNameAt(S, l.account, seq)} ${yen(l.amount)}`).join('、')}<br>`)}`;
   main.innerHTML = html`<div class="row between head"><h1>訂正・削除履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
-    ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}`.s;
+    ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
+    <p class="no-print">科目や年度の変更も含むすべての操作は<a href="#/log">操作ログ</a>にあります。</p>`.s;
   $('#csv').addEventListener('click', () => download(`訂正削除履歴_${year}.csv`, C.historyCsv(S, year)));
 };
 
-/* 管理者用の画面 */
 pages.log = (_, q) => {
   const all = !!q.get('all'), log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
-  main.innerHTML = html`<h1>操作ログ</h1><p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
+  main.innerHTML = html`<p class="no-print"><a href="#/history">訂正・削除履歴</a></p><h1>操作ログ</h1><p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
     <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${ymd(r.at.slice(0, 19)).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
 };
 
@@ -566,26 +573,22 @@ async function checkFile(content) {
   const r = await C.compareBackup(b, (await api('/api/log')).rows); // 他のタブや端末での登録も含めて比べる
   const count = (t) => (t ? `${yen(t.entries)}件(取消 ${yen(t.deleted)}件)` : '—'), end = (t) => (t ? `${yen(t.endD)} / ${yen(t.endC)}` : '—');
   return html`${r.diff
-    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</div>`
+    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、入力を続けずに、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」に従ってください。</div>`
     : html`<div class="note ok">ファイルは壊れておらず、操作ログ${yen(b.rows.length)}件はすべて今の帳簿と一致しました。</div>`}
     <dl><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
     <div class="scroll"><table><thead><tr><th>年度</th><th class="n">仕訳(ファイル)</th><th class="n">仕訳(今の帳簿)</th><th class="n">期末残高 借方 / 貸方(ファイル)</th><th class="n">期末残高 借方 / 貸方(今の帳簿)</th></tr></thead>
     <tbody>${r.years.map((y) => html`<tr><td>${y.year}</td><td class="n">${count(y.file)}</td><td class="n">${count(y.now)}</td><td class="n">${end(y.file)}</td><td class="n">${end(y.now)}</td></tr>`)}</tbody></table></div>
     ${!r.diff && r.added > 0 && html`<p class="muted small">ファイルを書き出した後に${yen(r.added)}件の操作があるため、件数や残高が違うことがあります。</p>`}`.s;
 }
-pages.backup = () => {
-  const behind = backup ? rows.length - backup.seq : rows.length;
-  main.innerHTML = html`<h1>バックアップ</h1>${backupStale() ? html`<div class="note bad">${backup ? '自動バックアップが3日以上確認できていません。Cloudflareの管理画面でCronの実行履歴を確認してください。' : 'バックアップはまだ作成されていません。毎日 3:15 に自動で作成されます。'}</div>` : html`<div class="note ok">自動バックアップは正常です。</div>`}
-    <dl><dt>最終確認</dt><dd>${backup ? dt(backup.checkedAt) : '—'}</dd><dt>最終保存</dt><dd>${backup ? dt(backup.savedAt) : '—'}</dd><dt>保存先(Workers KV)</dt><dd>${backup?.key ?? '—'}</dd><dt>未保存の操作</dt><dd>${Math.max(behind, 0)}件</dd></dl>
-    <p class="row"><button class="primary" id="run">今すぐバックアップ</button><button id="dl">全データを書き出す</button></p>
-    <h2>改ざんの確認</h2>
-    ${mismatch ? html`<div class="note bad"><p>操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${mismatch.key && html`<p>変わる前のバックアップ: ${mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" id="reset">原因を確認したので警告を解除</button></p></div>`
-    : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
-    <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。手動では「全データを書き出す」を使います。自動保存の設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>
-    <h2>バックアップファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
+pages.data = () => {
+  main.innerHTML = html`<h1>帳簿データの控え</h1><p>自分の帳簿の全データを、登録日時や訂正・取消の履歴も含めて1つのファイルに書き出します。自動のバックアップは管理者が行うので、書き出しは手元にも残したいときだけで構いません。</p>
+    <p class="row"><button class="primary" id="dl">全データを書き出す</button></p>
+    <h2>書き出したファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
-    <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>`.s;
+    <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>
+    <h2>改ざんの確認</h2>
+    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>` : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
+    <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>`.s;
   $('#check').addEventListener('change', async (ev) => {
     const input = ev.target, file = input.files[0], out = $('#checked');
     if (!file) return;
@@ -594,18 +597,59 @@ pages.backup = () => {
     catch (e) { out.innerHTML = html`<h3>${file.name}</h3><div class="note bad">確認できませんでした。${e.message}</div>`.s; }
     finally { input.disabled = false; input.value = ''; }
   });
-  $('#run').addEventListener('click', async (ev) => {
-    ev.target.disabled = true;
-    try { await api('/api/backup', {}); await load(); toast('バックアップしました'); route(); } catch (e) { ev.target.disabled = false; alertBox(e.message); }
-  });
   $('#dl').addEventListener('click', async () => download(`ledger-${today()}.json`, JSON.stringify(await C.makeBackup(rows, C.jstNow())), 'application/json'));
-  $('#reset')?.addEventListener('click', async () => {
-    const reason = await dialog(html`<h3>警告を解除しますか</h3><p>今の内容を新しい控えにします。解除の日時と理由は記録に残ります。</p>`, { ok: '解除する', danger: true, reason: true });
-    if (!reason) return;
-    try { await api('/api/backup', { reason }); localStorage.removeItem(MARK); await load(); toast('警告を解除しました'); route(); } catch (e) { alertBox(e.message); }
-  });
   const hashBox = $('#hash');
   C.logHash(rows).then((h) => { hashBox.textContent = h; });
+};
+
+/* ---------- 管理者用の画面(帳簿の内容は出さない) ---------- */
+const LIST_ERROR = html`<div class="note bad">利用者の一覧を読み込めませんでした。<code>migrations/</code> の反映を確認し、画面を再読込してください。</div>`;
+async function saveUser(body, message) {
+  try { ({ ledgers } = await api('/api/ledgers', body)); toast(message); route(); } catch (e) { await alertBox(e.message); }
+}
+pages.users = () => {
+  main.innerHTML = html`<h1>利用者</h1><p>利用者は、それぞれ自分の帳簿だけを使います。ほかの人の帳簿は、管理者も含めて画面には表示しません。</p>
+    ${!ledgers ? LIST_ERROR : html`<div class="scroll"><table><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>${ledgers.map((l) => html`<tr><td class="n">${l.id}</td><td>${l.email}</td>
+      <td>${l.admin ? '管理者' : !l.active ? '停止中' : l.count ? '利用中' : '初期設定前'}</td><td>${l.createdAt ? ymd(l.createdAt.slice(0, 10)) : '—'}</td>
+      <td>${!l.admin && html`<div class="row"><button data-mail="${l.id}">アドレスを変更</button><button data-active="${l.id}">${l.active ? '停止' : '再開'}</button></div>`}</td></tr>`)}</tbody></table></div>
+    <h2>利用者を追加</h2><form id="add" class="panel"><div class="row"><label class="f grow">メールアドレス<input class="wide" type="email" name="email" required maxlength="254" autocomplete="off"></label><button class="primary">追加</button></div></form>
+    <p>追加した人がログインできるように、Cloudflareの管理画面のAccessのポリシーにも同じメールアドレスを追加してください。</p>
+    <p class="muted small">停止すると、その人は帳簿を開けなくなります。保存期間があるため、帳簿とバックアップは消えません。</p>`}`.s;
+  const find = (id) => ledgers.find((l) => l.id === Number(id));
+  if (ledgers) onSubmit($('#add'), (d) => saveUser({ email: d.email }, '利用者を追加しました'));
+  $$('[data-active]').forEach((b) => b.addEventListener('click', async () => {
+    const l = find(b.dataset.active);
+    if (!l.active || await dialog(html`<h3>利用を停止しますか</h3><p>${l.email} は帳簿を開けなくなります。後から再開できます。</p>`, { ok: '停止する', danger: true })) await saveUser({ id: l.id, active: !l.active }, l.active ? '停止しました' : '再開しました');
+  }));
+  $$('[data-mail]').forEach((b) => b.addEventListener('click', async () => {
+    const l = find(b.dataset.mail);
+    const ok = await dialog(html`<h3>メールアドレスを変更</h3><p>${l.email} の帳簿を、新しいアドレスの人が使うようになります。同じ人のアドレスが変わったときだけ変更してください。</p><label class="f">新しいメールアドレス<input type="email" name="email" required maxlength="254" autocomplete="off"></label>`, { ok: '変更する' });
+    if (ok) await saveUser({ id: l.id, email: $('#dialog [name=email]').value }, 'メールアドレスを変更しました');
+  }));
+};
+pages.backup = () => {
+  const state = (l) => (l.backup?.mismatch ? ['bad', '控えと不一致'] : isStale(l) ? ['bad', l.backup ? '3日以上停止' : '未作成'] : l.backup ? ['ok', '正常'] : ['', l.count ? '次の自動実行を待っています' : '初期設定前']);
+  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale);
+  main.innerHTML = html`<h1>バックアップ</h1><p>すべての帳簿を、毎日 3:15 に帳簿ごとに保存します。</p>${!ledgers && LIST_ERROR}
+    ${stale && html`<div class="note bad">3日以上バックアップを確認できていない帳簿があります。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
+    ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p></div>`)}
+    ${ledgers && !stale && !bad.length && html`<div class="note ok">自動バックアップに異常はありません。</div>`}
+    <div class="scroll"><table class="broad"><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th><th></th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td class="n">${l.id}</td><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td><td>${l.count > 0 && html`<button class="${l.backup?.mismatch ? 'danger' : ''}" data-reset="${l.id}">警告を解除</button>`}</td></tr>`; })}</tbody></table></div>
+    <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
+    <p class="muted small">「警告を解除」は、控えと一致しない原因を確認した後に使います。利用者の画面だけに警告が出ている場合も、その帳簿の「警告を解除」で消せます。</p>
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>`.s;
+  $('#run').addEventListener('click', async (ev) => {
+    ev.target.disabled = true;
+    try {
+      for (const l of list.filter((x) => x.admin || x.count)) await api('/api/backup', { ledger: l.id });
+      await load(); toast('バックアップしました'); route();
+    } catch (e) { ev.target.disabled = false; alertBox(e.message); }
+  });
+  $$('[data-reset]').forEach((b) => b.addEventListener('click', async () => {
+    const id = Number(b.dataset.reset), reason = await dialog(html`<h3>帳簿${id}の警告を解除しますか</h3><p>今の内容を新しい控えにします。解除の日時と理由は記録に残ります。</p>`, { ok: '解除する', danger: true, reason: true });
+    if (!reason) return;
+    try { await api('/api/backup', { ledger: id, reason }); await load(); toast('警告を解除しました'); route(); } catch (e) { alertBox(e.message); }
+  }));
 };
 
 /* 同梱文書(簡易Markdown) */
@@ -680,9 +724,9 @@ pages.docs = async (name) => {
 };
 
 /* ---------- 画面遷移 ---------- */
-// メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す(権限の区別ではない)
-const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書']];
-const ADMIN_NAV = ['管理者メニュー', ['backup', 'バックアップ'], ['log', '操作ログ'], ['docs/backup-restore?admin', 'バックアップ・復元手順'], ['docs/system-overview?admin', 'システム概要書']];
+// メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す。管理者用は管理者にだけ出す
+const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
+const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', 'バックアップ・復元手順'], ['docs/system-overview?admin', 'システム概要書']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
@@ -691,17 +735,18 @@ $('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('o
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
-  $('#top').hidden = !ready;
   menu(false);
   // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
-  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal' }[name] ?? name;
-  const admin = ADMIN_NAV.some((n) => n[0] === current);
+  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
+  const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
   // 管理者が対応する異常は、利用者用の画面には内容を出さず、印だけを付ける
-  const attention = !admin && ready && (mismatch || backupStale());
+  const attention = !admin && ready && needsAdmin();
+  $('#top').hidden = !ready && !admin;
   $('#top').classList.toggle('admin', admin);
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
-  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}<a class="switch" href="#/${admin ? '' : 'backup'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`.s;
-  (ready ? (Object.hasOwn(pages, name) && name !== 'setup' ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
+  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}${ME.admin && html`<a class="switch" href="#/${admin ? '' : mismatch || attention ? 'backup' : 'users'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`}<span class="who">${ME.email}</span>`.s;
+  const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
+  (ready || admin ? (Object.hasOwn(pages, name) && name !== 'setup' && !denied ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
 window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
 $('#year').addEventListener('change', (ev) => {

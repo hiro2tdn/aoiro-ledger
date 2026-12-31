@@ -306,3 +306,12 @@ test('書類: ひな形の〔 〕は、コマンド例を除いてすべて記�
   }
   assert.deepEqual([...names].filter((n) => !used.has(n)), []);
 });
+
+test('簡易課税: 事業の種類ごとのみなし仕入率で計算する', () => {
+  for (const [scheme, due] of [['kani90', 7800], ['kani80', 15600], ['kani70', 23400], ['kani60', 31200], ['kani50', 39000], ['kani40', 46800]]) {
+    const b = new Book(2026, scheme);
+    b.add('2026-02-01', [['D', '104', 1_100_000], ['C', '401', 1_000_000, 's10'], ['C', '211', 100_000, 's10']]);
+    const t = C.taxSummary(b.s, 2026);
+    assert.deepEqual([t.selected.nationalDue, t.schemes.at(-1).key], [due, scheme]);
+  }
+});
