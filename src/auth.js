@@ -1,5 +1,14 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
+/**
+ * アプリのアドレスと接続先の組み合わせが食い違っていないか。
+ * `--env test` を付け忘れてテスト用アプリに本番のデータベースをつないだ場合や、その逆を止める。
+ */
+export function wrongEnv(hostname, env) {
+  if (['localhost', '127.0.0.1'].includes(hostname)) return false;
+  return hostname.startsWith('aoiro-ledger-test.') !== (env.APP_ENV === 'test');
+}
+
 const keySets = new Map(); // 公開鍵のキャッシュ(利用者の情報は持たない)
 
 /**

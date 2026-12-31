@@ -30,6 +30,8 @@ async function api(path, body) {
 async function load() {
   const d = await api('/api/log');
   rows = d.rows; backup = d.backup; S = C.buildState(rows);
+  $('#env').hidden = !d.test;
+  if (d.test) document.title = '【テスト用】青色帳簿';
   const years = [...S.years.keys()].sort();
   if (!S.years.has(String(year))) {
     const saved = localStorage.getItem('year'), now = today().slice(0, 4);
