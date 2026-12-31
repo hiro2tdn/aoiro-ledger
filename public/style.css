@@ -47,6 +47,7 @@ main > .row.between p, #result > .row.between p { margin: 0; }
 main > .row.head { margin-bottom: 20px; }
 .row.head { align-items: center; }
 .row.head h1 { margin: 0; }
+.row.head > :not(h1) { margin-block: -5px; } /* ボタンの高さで題名の位置が変わらないようにする */
 .actions { margin: 20px 0; }
 .panel { background: var(--soft); border-radius: 10px; padding: 18px 20px; margin: 0 0 20px; }
 .panel > :last-child { margin-bottom: 0; }
