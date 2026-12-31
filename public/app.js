@@ -114,7 +114,7 @@ const caption = (extra = '') => html`<p class="muted small">${S.settings.busines
 
 function journalTable(entries) {
   if (!entries.length) return html`<p class="muted">該当する仕訳はありません。</p>`;
-  return html`<div class="scroll"><table><thead><tr><th>日付</th><th>番号</th><th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th><th>摘要 / 取引先</th></tr></thead>
+  return html`<div class="scroll"><table class="journal"><thead><tr><th>日付</th><th>番号</th><th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th><th>摘要 / 取引先</th></tr></thead>
   ${entries.map((e) => {
     const d = e.cur.lines.filter((l) => l.side === 'D'), c = e.cur.lines.filter((l) => l.side === 'C'), n = Math.max(d.length, c.length);
     const tx = (l) => l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`;
@@ -133,7 +133,7 @@ pages.setup = () => {
   const y = Math.max(2027, Number(today().slice(0, 4))); // 2027年分から使用する
   main.innerHTML = html`<h1>初期設定</h1>
   <p>最初に記帳する年度と事業者名を登録します。勘定科目は初期セットが用意され、後から追加・名称変更できます。</p>
-  <form><div class="row">
+  <form class="panel"><div class="row">
     <label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60"></label>
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
@@ -150,9 +150,16 @@ pages.setup = () => {
 
 function statusBox() {
   const st = C.inputStatus(S, today()), over = st.missing.filter((m) => m.over), soon = st.missing.filter((m) => !m.over);
-  return html`<dl><dt>最終入力日時</dt><dd>${st.last ? dt(st.last) : 'まだ入力がありません'}</dd><dt>最後の取引日</dt><dd>${st.lastDate ?? '—'}</dd></dl>
+  return html`<dl class="inline"><dt>最終入力日時</dt><dd>${st.last ? dt(st.last) : 'まだ入力がありません'}</dd><dt>最後の取引日</dt><dd>${st.lastDate ?? '—'}</dd></dl>
   ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => m.month).slice(-12).join('、')}</div>`}
   ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${m.month}(月初の取引は${m.deadline}まで)`).join('、')}</div>`}`;
+}
+/** 月別売上の棒グラフ。CSPでstyle属性を使えないため、高さはSVGの属性で指定する。 */
+function salesChart(monthly) {
+  const xs = monthly.map((m) => m.sales), max = Math.max(...xs, 0), top = xs.indexOf(max);
+  return html`<figure class="chart"><figcaption>月別の売上 <a href="#/kessan">表で見る</a></figcaption>
+    ${max ? html`<div class="bars">${xs.map((n, i) => { const h = Math.max(n, 0) / max * 100; return html`<div class="bar" tabindex="0" role="img" aria-label="${i + 1}月 ${yen(n)}円">
+      <span class="tip ${i === top ? 'top' : ''}">${yen(n)}円</span><svg width="100%" height="100%" aria-hidden="true"><rect x="0" y="${100 - h}%" width="100%" height="${h}%" rx="3"/></svg><span class="m">${i + 1}<i>月</i></span></div>`; })}</div>` : html`<p class="muted">${year}年の売上はまだありません。</p>`}</figure>`;
 }
 const backupStale = () => !practice && (!backup || Date.now() - Date.parse(backup.checkedAt) > 3 * 86400000);
 
@@ -161,10 +168,12 @@ pages[''] = () => {
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度」画面で繰越をやり直してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度」画面で繰越してください。`);
   if (backupStale()) warns.unshift('自動バックアップが3日以上確認できていません。「バックアップ」画面を確認してください。');
-  main.innerHTML = html`<div class="row between"><h1>${S.settings.businessName} ${year}年</h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
-    ${warnBox(warns)}<h2>入力状況</h2>${statusBox()}
+  main.innerHTML = html`<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
+    ${warnBox(warns)}
+    <section class="overview"><div class="pl"><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p>
+      <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></div>${salesChart(k.monthly)}</section>
+    <h2>入力状況</h2>${statusBox()}
     <p>遅延入力の仕訳: ${st.late ? html`<a href="#/journal?late=1&all=1">${st.late}件</a>` : '0件'}</p>
-    <h2>${year}年の損益</h2><dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd><dt>控除前の所得</dt><dd><b>${yen(k.income)}円</b></dd></dl>
     <h2>最近入力した仕訳</h2>${journalTable(C.entriesOf(S, year).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 8))}`.s;
 };
 
@@ -184,11 +193,11 @@ function entryForm(src, editing = null) {
     <label class="f grow">摘要<input name="description" class="wide" maxlength="200" value="${src.description}"></label>
     <label class="f grow">取引先<input name="partner" list="partners" maxlength="100" value="${src.partner}"></label>
     <datalist id="partners">${[...new Set(C.entriesOf(S).map((e) => e.cur.partner).filter(Boolean))].map((p) => html`<option value="${p}">`)}</datalist></div>
-  <div class="sides"><section data-side="D"><h2>借方</h2><div class="lines"></div><div class="sum"><span>借方合計</span><span class="t"></span></div><p><button type="button" data-add="D">行を追加</button></p></section>
+  <div class="slip"><div class="sides"><section data-side="D"><h2>借方</h2><div class="lines"></div><div class="sum"><span>借方合計</span><span class="t"></span></div><p><button type="button" data-add="D">行を追加</button></p></section>
   <section data-side="C"><h2>貸方</h2><div class="lines"></div><div class="sum"><span>貸方合計</span><span class="t"></span></div><p><button type="button" data-add="C">行を追加</button></p></section></div>
-  ${!opening && html`<div class="row"><span class="small muted">課税区分の行に消費税行を追加:</span><button type="button" data-tax="in">税込金額から分割</button><button type="button" data-tax="ex">税抜金額に上乗せ</button></div>`}
-  <div id="diff" class="note" aria-live="polite"></div>
-  ${editing && html`<label class="f">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200"></label>`}
+  ${!opening && html`<div class="row taxrow"><span class="small muted">課税区分の行に消費税行を追加:</span><button type="button" data-tax="in">税込金額から分割</button><button type="button" data-tax="ex">税抜金額に上乗せ</button></div>`}
+  <div id="diff" class="note" aria-live="polite"></div></div>
+  ${editing && html`<label class="f reason">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200"></label>`}
   <p class="actions row"><button class="primary" name="go">${editing ? '訂正を登録' : '登録'}</button>${editing && html`<a class="btn" href="#/entry/${editing.id}">やめる</a>`}</p></form>`.s;
   const form = $('form');
 
@@ -197,14 +206,14 @@ function entryForm(src, editing = null) {
     for (const l of lines) t[l.side] += l.amount || 0;
     for (const s of ['D', 'C']) $(`[data-side=${s}] .t`).textContent = yen(t[s]);
     const box = $('#diff'), ok = t.D > 0 && t.D === t.C;
-    box.className = `note ${ok ? 'ok' : 'warn'}`;
+    box.className = `note ${ok ? 'ok' : t.D === t.C ? '' : 'warn'}`;
     box.textContent = ok ? '貸借が一致しています。' : t.D === t.C ? '金額を入力してください。' : `貸借の差額: ${yen(Math.abs(t.D - t.C))}円(${t.D > t.C ? '貸方' : '借方'}が不足)`;
   };
   const draw = () => {
     for (const s of ['D', 'C']) $(`[data-side=${s}] .lines`).innerHTML = html`${lines.map((l, i) => l.side === s && html`<div class="line" data-i="${i}">
       <select data-k="account" aria-label="勘定科目"><option value="">科目を選択</option>${accountOpts(l.account)}</select>
       <input class="amt" data-k="amount" inputmode="numeric" aria-label="金額" placeholder="金額" value="${yen(l.amount)}">
-      <select data-k="tax" aria-label="税区分">${taxOpts(l.tax)}</select><button type="button" class="icon" data-del="${i}">行を削除</button></div>`)}`.s;
+      <select data-k="tax" aria-label="税区分">${taxOpts(l.tax)}</select><button type="button" class="quiet" data-del="${i}">行を削除</button></div>`)}`.s;
     totals();
   };
   form.addEventListener('input', (ev) => {
@@ -260,7 +269,7 @@ pages.entry = (id) => {
   })}</tbody></table></div>`;
   const fld = (r, prev, k, name) => html`<dt>${name}</dt><dd><span class="${prev && prev[k] !== r.data[k] ? 'changed' : ''}">${r.data[k] || '(空欄)'}</span></dd>`;
   const last = e.revs.at(-1);
-  main.innerHTML = html`<div class="row between"><h1>仕訳 ${e.id}</h1><div class="row"><button data-act="copy">複写して入力</button>${!e.deleted && html`<a class="btn" href="#/edit/${e.id}">訂正</a><button class="danger" data-act="del">取消(削除)</button>`}</div></div>
+  main.innerHTML = html`<div class="row between head"><h1>仕訳 ${e.id}</h1><div class="row"><button data-act="copy">複写して入力</button>${!e.deleted && html`<a class="btn" href="#/edit/${e.id}">訂正</a><button class="danger" data-act="del">取消(削除)</button>`}</div></div>
     ${e.deleted && html`<div class="note bad">この仕訳は ${dt(last.at)} に取消されました。理由: ${last.reason}</div>`}
     <dl>${fld(last, null, 'date', '取引日')}${fld(last, null, 'description', '摘要')}${fld(last, null, 'partner', '取引先')}
     <dt>登録日時</dt><dd>${dt(e.createdAt)}(取引日から${C.elapsedDays(e.createdAt, e.cur.date)}日 / 入力期限 ${C.inputDeadline(e.cur.date)}) ${flags(e)}</dd></dl>
@@ -281,12 +290,12 @@ pages.journal = (_, q) => {
     account: q.get('account'), late: !!q.get('late'), revised: !!q.get('revised'), deleted: !!q.get('deleted'),
   };
   const list = C.search(S, f), chk = (n, label) => html`<label class="check"><input type="checkbox" name="${n}" value="1" ${new Safe(q.get(n) ? 'checked' : '')}>${label}</label>`;
-  main.innerHTML = html`<h1>仕訳帳</h1><form class="filter"><div class="row">
+  main.innerHTML = html`<h1>仕訳帳</h1><form class="filter panel"><div class="row">
     <label class="f">取引日(から)<input type="date" name="from" value="${f.from}"></label><label class="f">取引日(まで)<input type="date" name="to" value="${f.to}"></label>
     <label class="f">金額(以上)<input class="amt" name="min" inputmode="numeric" value="${q.get('min')}"></label><label class="f">金額(以下)<input class="amt" name="max" inputmode="numeric" value="${q.get('max')}"></label>
     <label class="f">取引先<input name="partner" value="${f.partner}"></label><label class="f">摘要<input name="text" value="${f.text}"></label>
     <label class="f">勘定科目<select name="account"><option value="">すべて</option>${accountOpts(f.account)}</select></label></div>
-    <div class="row">${chk('all', '全年度')}${chk('deleted', '取消済みも表示')}${chk('late', '遅延入力のみ')}${chk('revised', '訂正・取消ありのみ')}<button class="primary">検索</button><a class="btn" href="#/journal">条件を消す</a></div>
+    <div class="row checks">${chk('all', '全年度')}${chk('deleted', '取消済みも表示')}${chk('late', '遅延入力のみ')}${chk('revised', '訂正・取消ありのみ')}<button class="primary">検索</button><a class="btn" href="#/journal">条件を消す</a></div>
     <p class="muted small">入力した条件すべてに一致する仕訳を表示します。「取引先」は摘要も検索します。</p></form>
     <div class="row between"><div>${caption()}<p>${list.length}件 / 合計 ${yen(list.filter((e) => !e.deleted).reduce((a, e) => a + C.totalOf(e.cur), 0))}円${f.deleted && '(取消分を除く)'}</p></div><button id="csv">CSV出力</button></div>${journalTable(list)}`.s;
   $('form').addEventListener('submit', (ev) => {
@@ -304,7 +313,7 @@ pages.ledger = (arg) => {
   const used = C.trialBalance(S, year).rows.map((r) => r.account.code), acc = S.accounts.has(code) ? code : used[0];
   const show = code === 'all' ? used : acc ? [acc] : [];
   main.innerHTML = html`<h1>総勘定元帳</h1><div class="row between"><label class="f no-print">勘定科目<select id="acc"><option value="all">使用中の全科目</option>${accountOpts(code === 'all' ? null : acc)}</select></label><button id="csv">CSV出力(${code === 'all' ? '全科目' : '表示中の科目'})</button></div>
-    ${show.length ? show.map((c) => { const L = C.ledger(S, year, c); return html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table>
+    ${show.length ? show.map((c) => { const L = C.ledger(S, year, c); return html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table class="broad">
       <thead><tr><th>日付</th><th>仕訳番号</th><th>相手科目</th><th>摘要 / 取引先</th><th class="n">借方</th><th class="n">貸方</th><th class="n">残高</th></tr></thead><tbody>
       ${L.rows.map((r) => html`<tr><td class="nw">${r.entry.cur.date}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${r.entry.cur.description}${r.entry.cur.partner && html` <span class="muted">/ ${r.entry.cur.partner}</span>`} ${flags(r.entry)}</td><td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
       <tr class="total"><td colspan="4">合計</td><td class="n">${yen(L.debit)}</td><td class="n">${yen(L.credit)}</td><td class="n">${yen(L.balance)}</td></tr></tbody></table></div>`; }) : html`<p class="muted">この年度の仕訳はまだありません。</p>`}`.s;
@@ -328,14 +337,14 @@ pages.kessan = () => {
   if (C.taxDraft(S, year)) warns.push('仮受消費税・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してください。');
   main.innerHTML = html`<h1>青色申告決算書 転記用シート</h1>${caption()}${warnBox(warns)}
     <p class="muted small">確定申告書等作成コーナーの入力順に合わせています。丸数字は令和7年分までの一般用様式の目安です。実際の画面の科目名と照合して入力してください。</p>
-    <h2>1. 損益計算書</h2><table class="narrow"><tbody>${r('① 売上(収入)金額(雑収入を含む)', k.revenue, 'total')}${r('　うち雑収入', k.misc)}${r('③ 仕入金額', k.purchase)}${r('⑦ 差引金額', k.gross, 'total')}
-    ${k.expenses.map((e) => r(e.label, e.amount))}${r('㉜ 経費計', k.expenseTotal, 'total')}${r('㉝ 差引金額(青色申告特別控除前の所得)', k.income, 'total')}</tbody></table>
-    <h2>2. 月別売上(収入)金額及び仕入金額</h2><table class="narrow"><thead><tr><th>月</th><th class="n">売上(収入)金額</th><th class="n">仕入金額</th></tr></thead><tbody>${k.monthly.map((m, i) => html`<tr><td>${i + 1}月</td><td class="n">${yen(m.sales)}</td><td class="n">${yen(m.purchase)}</td></tr>`)}
-    <tr><td>雑収入</td><td class="n">${yen(k.misc)}</td><td></td></tr><tr class="total"><td>計</td><td class="n">${yen(k.revenue)}</td><td class="n">${yen(k.purchase)}</td></tr></tbody></table>
+    <div class="cols"><section><h2>1. 損益計算書</h2><table class="narrow"><tbody>${r('① 売上(収入)金額(雑収入を含む)', k.revenue, 'total')}${r('　うち雑収入', k.misc)}${r('③ 仕入金額', k.purchase)}${r('⑦ 差引金額', k.gross, 'total')}
+    ${k.expenses.map((e) => r(e.label, e.amount))}${r('㉜ 経費計', k.expenseTotal, 'total')}${r('㉝ 差引金額(青色申告特別控除前の所得)', k.income, 'total')}</tbody></table></section>
+    <section><h2>2. 月別売上(収入)金額及び仕入金額</h2><table class="narrow"><thead><tr><th>月</th><th class="n">売上(収入)金額</th><th class="n">仕入金額</th></tr></thead><tbody>${k.monthly.map((m, i) => html`<tr><td>${i + 1}月</td><td class="n">${yen(m.sales)}</td><td class="n">${yen(m.purchase)}</td></tr>`)}
+    <tr><td>雑収入</td><td class="n">${yen(k.misc)}</td><td></td></tr><tr class="total"><td>計</td><td class="n">${yen(k.revenue)}</td><td class="n">${yen(k.purchase)}</td></tr></tbody></table></section></div>
     <h2>3. 減価償却費の計算</h2>${k.depr.length ? html`<div class="scroll"><table><thead><tr><th>資産の名称</th><th>取得年月</th><th class="n">取得価額</th><th>償却方法</th><th class="n">耐用年数</th><th class="n">償却期間</th><th class="n">本年分の償却費</th><th class="n">事業専用割合</th><th class="n">必要経費算入額</th><th class="n">未償却残高</th></tr></thead><tbody>
     ${k.depr.map((d) => html`<tr><td><a href="#/assets/${d.id}">${d.asset.name}</a></td><td>${d.asset.acquired.slice(0, 7)}</td><td class="n">${yen(d.asset.cost)}</td><td>${d.asset.method}</td><td class="n">${d.asset.life}年</td><td class="n">${d.months}/12月</td><td class="n">${yen(d.normal)}</td><td class="n">${d.ratio}%</td><td class="n">${yen(d.expense)}</td><td class="n">${yen(d.book)}</td></tr>`)}
     <tr class="total"><td colspan="8">計</td><td class="n">${yen(k.deprTotal)}</td><td></td></tr></tbody></table></div>` : html`<p class="muted">${year}年の償却額が登録された資産はありません。<a class="no-print" href="#/assets">減価償却資産を登録</a></p>`}
-    <h2>4. 貸借対照表</h2>${[['資産の部', k.assets, k.assetTotal], ['負債・資本の部', k.liabs, k.liabTotal]].map(([t, xs, sum]) => html`<h3>${t}</h3><table class="narrow"><thead><tr><th>科目</th><th class="n">期首(1月1日)</th><th class="n">期末(12月31日)</th></tr></thead><tbody>${xs.map((x) => html`<tr><td>${x.label}</td><td class="n">${yen(x.open)}</td><td class="n">${yen(x.end)}</td></tr>`)}<tr class="total"><td>合計</td><td class="n">${yen(sum.open)}</td><td class="n">${yen(sum.end)}</td></tr></tbody></table>`)}`.s;
+    <h2>4. 貸借対照表</h2><div class="cols">${[['資産の部', k.assets, k.assetTotal], ['負債・資本の部', k.liabs, k.liabTotal]].map(([t, xs, sum]) => html`<section><h3>${t}</h3><table class="narrow"><thead><tr><th>科目</th><th class="n">期首(1月1日)</th><th class="n">期末(12月31日)</th></tr></thead><tbody>${xs.map((x) => html`<tr><td>${x.label}</td><td class="n">${yen(x.open)}</td><td class="n">${yen(x.end)}</td></tr>`)}<tr class="total"><td>合計</td><td class="n">${yen(sum.open)}</td><td class="n">${yen(sum.end)}</td></tr></tbody></table></section>`)}</div>`.s;
 };
 
 pages.tax = () => {
@@ -358,14 +367,14 @@ pages.assets = (id) => {
   const a = S.assets.get(id);
   if (id && id !== 'new' && !a) return notFound();
   if (!id) {
-    main.innerHTML = html`<div class="row between"><h1>減価償却資産</h1><a class="btn primary" href="#/assets/new">資産を登録</a></div>
+    main.innerHTML = html`<div class="row between head"><h1>減価償却資産</h1><a class="btn primary" href="#/assets/new">資産を登録</a></div>
     <p>決算書の「減価償却費の計算」へ転記する内容を登録します。償却額は年ごとに入力してください。償却費の仕訳は「仕訳入力」で別に登録します。</p>
     ${S.assets.size ? html`<div class="scroll"><table><thead><tr><th>名称</th><th>取得日</th><th class="n">取得価額</th><th class="n">耐用年数</th><th>入力済みの年</th></tr></thead><tbody>${[...S.assets].map(([k, x]) => html`<tr><td><a href="#/assets/${k}">${x.name}</a></td><td>${x.acquired}</td><td class="n">${yen(x.cost)}</td><td class="n">${x.life}年</td><td>${x.years.map((y) => y.year).join('、') || 'なし'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">登録された資産はありません。</p>`}`.s;
     return;
   }
   const ys = structuredClone(a?.years ?? []);
   if (!ys.some((y) => y.year === year)) ys.push({ year, months: 12, normal: null, ratio: ys.at(-1)?.ratio ?? '', expense: null });
-  main.innerHTML = html`<h1>${a ? `減価償却資産 ${a.name}` : '減価償却資産の登録'}</h1><form autocomplete="off"><div class="row">
+  main.innerHTML = html`<h1>${a ? `減価償却資産 ${a.name}` : '減価償却資産の登録'}</h1><form class="panel" autocomplete="off"><div class="row">
     <label class="f">名称<input name="name" required maxlength="60" value="${a?.name}"></label><label class="f">取得日<input type="date" name="acquired" required value="${a?.acquired}"></label>
     <label class="f">取得価額<input name="cost" class="amt" inputmode="numeric" required value="${yen(a?.cost)}"></label><label class="f">耐用年数<input name="life" class="short" inputmode="numeric" required value="${a?.life}"></label>
     <label class="f">償却方法<input name="method" value="${a?.method ?? '定額法'}"></label></div>
@@ -384,13 +393,13 @@ pages.accounts = (code) => {
   if (code && !a && !isNew) return notFound();
   const kName = (x) => KESSAN_BY_CATEGORY[x.category].find(([k]) => k === x.kessan)?.[1];
   if (!code) {
-    main.innerHTML = html`<div class="row between"><h1>勘定科目</h1><a class="btn primary" href="#/accounts/new">科目を追加</a></div>${Object.entries(CATEGORIES).map(([c, n]) => html`<h2>${n}</h2><div class="scroll"><table><thead><tr><th>コード</th><th>科目名</th><th>決算書の対応欄</th><th>既定の税区分</th><th></th></tr></thead><tbody>
+    main.innerHTML = html`<div class="row between head"><h1>勘定科目</h1><a class="btn primary" href="#/accounts/new">科目を追加</a></div>${Object.entries(CATEGORIES).map(([c, n]) => html`<h2>${n}</h2><div class="scroll"><table><thead><tr><th>コード</th><th>科目名</th><th>決算書の対応欄</th><th>既定の税区分</th><th></th></tr></thead><tbody>
     ${C.sortedAccounts(S).filter((x) => x.category === c).map((x) => html`<tr><td>${x.code}</td><td>${accLink(x.code)} ${!x.active && html`<span class="tag void-tag">停止中</span>`}</td><td>${kName(x)}</td><td>${TAX_CODES[x.defaultTax].name}</td><td><a href="#/accounts/${x.code}">変更</a></td></tr>`)}</tbody></table></div>`)}`.s;
     return;
   }
   const x = a ?? { category: 'expense', kessan: 'free', defaultTax: 'p10', active: true };
   const next = (c) => { const h = ACCOUNTS.find((z) => z.category === c).code[0]; for (let i = 1; i < 100; i++) { const k = h + String(i).padStart(2, '0'); if (!S.accounts.has(k)) return k; } return ''; };
-  main.innerHTML = html`<h1>${isNew ? '科目を追加' : `科目の変更 ${a.name}`}</h1><form><div class="row">
+  main.innerHTML = html`<h1>${isNew ? '科目を追加' : `科目の変更 ${a.name}`}</h1><form class="panel"><div class="row">
     <label class="f">区分<select name="category" ${new Safe(isNew ? '' : 'disabled')}>${opts(Object.entries(CATEGORIES), x.category)}</select></label>
     <label class="f">コード<input name="code" class="short" value="${a?.code ?? next(x.category)}" ${new Safe(isNew ? '' : 'readonly')}></label>
     <label class="f">科目名<input name="name" required maxlength="30" value="${a?.name}"></label>
@@ -411,13 +420,13 @@ pages.years = () => {
   const ys = [...S.years.keys()].sort().map(Number), next = ys.at(-1) + 1, label = { na: '前年の帳簿なし', none: '未繰越', ok: '前年期末と一致', stale: '前年期末と不一致' };
   main.innerHTML = html`<h1>年度と繰越</h1>${ys.map((y) => {
     const v = S.years.get(String(y)), st = C.openingStatus(S, y), o = C.openingEntry(S, y);
-    return html`<h2>${y}年</h2><form data-year="${y}"><div class="row"><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(v.scheme)}</select></label>
+    return html`<section class="panel"><h2>${y}年</h2><form data-year="${y}"><div class="row"><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(v.scheme)}</select></label>
       <label class="f">基準期間(${y - 2}年)の課税売上高<input class="amt" name="baseSales" inputmode="numeric" placeholder="${ys.includes(y - 2) ? '帳簿から集計' : '未入力'}" value="${yen(v.baseSales)}"></label><button>設定を保存</button></div></form>
-      <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>` : st === 'stale' ? html`<button class="primary" data-carry="${y}">最新の${y - 1}年期末残高に訂正</button>` : st === 'na' && !o ? html`<button data-open="${y}">開始残高を入力</button>` : ''}</p>`;
+      <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>` : st === 'stale' ? html`<button class="primary" data-carry="${y}">最新の${y - 1}年期末残高に訂正</button>` : st === 'na' && !o ? html`<button data-open="${y}">開始残高を入力</button>` : ''}</p></section>`;
   })}
-  <h2>次の年度</h2><form id="add"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
+  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
   <p class="muted small">繰越後に前年の仕訳を訂正した場合は「前年期末と不一致」と表示されます。訂正を実行すると、開始残高の仕訳に履歴が残ります。経理方式は税抜経理です。</p>
-  <h2>事業者名</h2><form id="biz"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
+  <h2>事業者名</h2><form id="biz" class="panel"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
   const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してから繰越すことを推奨します。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
   $$('[data-year]').forEach((f) => onSubmit(f, async (d) => {
     if (await commit([{ kind: 'year', op: 'update', key: f.dataset.year, data: { scheme: d.scheme, baseSales: parseAmount(d.baseSales) } }], '設定を保存しました')) route();
@@ -449,10 +458,10 @@ pages.history = (_, q) => {
   const revs = changed.flatMap((e) => e.revs.slice(1).map((r) => ({ e, r }))).sort((a, b) => b.r.seq - a.r.seq);
   const brief = (d, seq) => html`${d.date} ${d.description} ${d.partner && `/ ${d.partner}`}<br>${['D', 'C'].map((s) => html`${s === 'D' ? '借' : '貸'} ${d.lines.filter((l) => l.side === s).map((l) => `${C.accountNameAt(S, l.account, seq)} ${yen(l.amount)}`).join('、')}<br>`)}`;
   const log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
-  main.innerHTML = html`<div class="row between"><h1>訂正・削除履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
-    ${revs.length ? html`<div class="scroll"><table><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
+  main.innerHTML = html`<div class="row between head"><h1>訂正・削除履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
+    ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
     <h2>操作ログ(全年度)</h2><p class="muted small">すべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/history?all=1">すべて表示</a>`}</p>
-    <div class="scroll"><table><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${r.at.slice(0, 19).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
+    <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${r.at.slice(0, 19).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
   $('#csv').addEventListener('click', () => download(`訂正削除履歴_${year}.csv`, C.historyCsv(S, year)));
 };
 
@@ -525,14 +534,18 @@ pages.docs = async (name) => {
 };
 
 /* ---------- 画面遷移 ---------- */
-const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], null, ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], null, ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類'], ['practice', '練習モード']];
+const NAV = [['', 'ホーム'], ['new', '仕訳入力'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], '管理', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類'], ['practice', '練習モード']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; if (!practice) localStorage.setItem('year', y); $('#year').value = y; }
+// 狭い画面ではメニューを折りたたむ
+function menu(open) { $('#top').classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', open); }
+$('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('open')));
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
   $('#top').hidden = !ready;
-  $('#nav').innerHTML = html`${NAV.map((n) => (n ? html`<a href="#/${n[0]}" ${new Safe(n[0] === ({ entry: 'journal', edit: 'journal' }[name] ?? name) ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<hr>`))}`.s;
+  menu(false);
+  $('#nav').innerHTML = html`${NAV.map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === ({ entry: 'journal', edit: 'journal' }[name] ?? name) ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}`.s;
   (ready ? (Object.hasOwn(pages, name) && name !== 'setup' ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
 window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
