@@ -463,6 +463,96 @@ export function historyCsv(state, year) {
   return toCsv(rows);
 }
 
+/* ---------- 仕訳のCSV取込 ---------- */
+export const IMPORT_COLUMNS = ['取引No', '取引日', '借方科目', '借方金額', '借方税区分', '貸方科目', '貸方金額', '貸方税区分', '摘要', '取引先', '種別'];
+export const IMPORT_MAX = 200; // サーバーが1回に受け付ける操作数
+
+/** CSVを行ごとのセルの配列にする。line は元ファイルでの開始行。 */
+function parseCsv(src) {
+  const rows = [], s = src.replace(/^\ufeff/, '');
+  let cells = [], v = '', quoted = false, line = 1, start = 1;
+  const endRow = () => {
+    cells.push(v); v = '';
+    if (cells.some((c) => c.trim())) rows.push({ line: start, cells: cells.map((c) => c.trim()) });
+    cells = [];
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\n') line++;
+    if (quoted) {
+      if (c !== '"') v += c;
+      else if (s[i + 1] === '"') { v += '"'; i++; } else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { cells.push(v); v = ''; }
+    else if (c === '\n') { endRow(); start = line; }
+    else if (c !== '\r') v += c;
+  }
+  if (quoted) throw new Error(`${start}行目: 引用符(")が閉じていません`);
+  endRow();
+  return rows;
+}
+
+/**
+ * CSVを仕訳データにして、登録時と同じ検査をする(登録はしない)。取引Noが同じ連続した行を1つの仕訳にする。
+ * errors が1件でもあれば取り込めない。
+ */
+export function readImport(rows, src, today) {
+  const out = { entries: [], errors: [], warnings: [] };
+  let table;
+  try { table = parseCsv(src); } catch (e) { out.errors.push(e.message); return out; }
+  const head = table.shift()?.cells ?? [], missing = IMPORT_COLUMNS.filter((c) => !head.includes(c)), extra = head.filter((c) => !IMPORT_COLUMNS.includes(c));
+  if (missing.length) out.errors.push(`見出しの列がありません: ${missing.join('、')}`);
+  if (extra.length || new Set(head).size !== head.length) out.errors.push(`見出しに使えない列か、重複した列があります: ${(extra.length ? extra : head).join('、')}`);
+  if (out.errors.length) return out;
+
+  const state = buildState(rows), groups = [], seen = new Set();
+  const accounts = new Map([...state.accounts.values()].filter((a) => a.active).map((a) => [a.name, a.code]));
+  const taxes = new Map(Object.entries(TAX_CODES).map(([k, t]) => [t.name, k]));
+  for (const { line, cells } of table) {
+    const err = (m) => out.errors.push(`${line}行目: ${m}`);
+    if (cells.length !== head.length) { err(`列の数が見出しと違います(${cells.length}列)`); continue; }
+    const r = Object.fromEntries(head.map((h, i) => [h, cells[i]])), no = r['取引No'], date = r['取引日'].replaceAll('/', '-');
+    if (!no) { err('取引Noがありません'); continue; }
+    const source = { '': null, 通常: null, 開始残高: 'opening' }[r['種別']];
+    if (source === undefined) err(`種別は「通常」か「開始残高」です(${r['種別']})`);
+    let g = groups.at(-1);
+    if (g?.no !== no) {
+      if (seen.has(no)) err(`取引No ${no} の行が離れています。続けて並べてください`);
+      seen.add(no);
+      g = { no, data: { year: Number(date.slice(0, 4)), date, source, description: r['摘要'], partner: r['取引先'], lines: [] } };
+      groups.push(g);
+    } else if (g.data.date !== date || g.data.source !== source || g.data.description !== r['摘要'] || g.data.partner !== r['取引先']) {
+      err(`取引No ${no} の取引日・摘要・取引先・種別が、前の行と違います`);
+    }
+    for (const [sideKey, name] of [['D', '借方'], ['C', '貸方']]) {
+      const [acc, amount, tax] = ['科目', '金額', '税区分'].map((k) => r[name + k]);
+      if (!acc && !amount && !tax) continue;
+      if (!accounts.has(acc)) err(`${name}科目「${acc}」がありません`);
+      if (!/^(\d+|\d{1,3}(,\d{3})+)$/.test(amount)) err(`${name}金額が正しくありません(${amount})`);
+      if (!taxes.has(tax)) err(`${name}税区分「${tax}」がありません`);
+      g.data.lines.push({ side: sideKey, account: accounts.get(acc), amount: Number(amount.replaceAll(',', '')), tax: taxes.get(tax) });
+    }
+  }
+  if (!groups.length && !out.errors.length) out.errors.push('仕訳がありません');
+  if (groups.length > IMPORT_MAX) out.errors.push(`一度に取り込める仕訳は${IMPORT_MAX}件までです(${groups.length}件)`);
+  if (out.errors.length) return out;
+
+  const warned = new Map();
+  for (const { no, data } of groups) {
+    const { errors, row } = prepareOp(state, { kind: 'entry', op: 'create', data });
+    if (errors.length) { out.errors.push(...errors.map((m) => `取引No ${no}: ${m}`)); continue; }
+    for (const w of entryWarnings(state, data, today)) {
+      const m = w.replace(/^入力期限\([\d-]+\)/, '入力期限'); // 期限の日付が違っても1つにまとめる
+      warned.set(m, [...(warned.get(m) ?? []), no]);
+    }
+    // 後の仕訳の検査(二重登録など)に、先の仕訳も含める
+    applyRow(state, { seq: state.seq + 1, at: today, actor: '', ...row });
+    out.entries.push({ no, data });
+  }
+  out.warnings = [...warned].map(([message, nos]) => ({ message, nos }));
+  return out;
+}
+
 /* ---------- バックアップ ---------- */
 const BACKUP_FORMAT = 'aoiro-ledger-backup';
 export const makeBackup = (rows, exportedAt) => ({ format: BACKUP_FORMAT, version: 1, exported_at: exportedAt, count: rows.length, rows });

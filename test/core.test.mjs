@@ -193,3 +193,38 @@ test('バックアップ: 欠落・改変を検出する', () => {
   x = f(); x.rows.at(-1).data = x.rows.at(-1).data.replace('1100', '1101'); assert.throws(() => C.checkBackup(x), /貸借/);
   assert.match(C.journalCsv(b.s, C.entriesOf(b.s)), /^\ufeff仕訳番号/);
 });
+
+test('CSV取込: 複数行・引用符・開始残高を読み、警告をまとめる', () => {
+  const b = new Book(), head = C.IMPORT_COLUMNS.join(',');
+  const r = C.readImport(b.rows, `\ufeff${head}\r\n1,2027/01/01,普通預金,"1,000",対象外,元入金,1000,対象外,開始,,開始残高\r\n2,2027-01-05,売掛金,1100,対象外,売上,1000,課税売上10%,"a,""b""",甲社,\r\n2,2027-01-05,,,,仮受消費税,100,課税売上10%,"a,""b""",甲社,\r\n3,2027/01/06,普通預金,5,対象外,事業主借,5,対象外,x,甲社,通常\r\n4,2027/01/06,普通預金,5,対象外,事業主借,5,対象外,x,甲社,通常\r\n`, '2027-01-31');
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.entries.length, 4);
+  assert.equal(r.entries[0].data.source, 'opening');
+  assert.equal(r.entries[1].data.description, 'a,"b"');
+  assert.deepEqual(r.entries[1].data.lines.map((l) => [l.side, l.account, l.amount, l.tax]), [['D', '111', 1100, 'none'], ['C', '401', 1000, 's10'], ['C', '211', 100, 's10']]);
+  assert.deepEqual(r.warnings.map((w) => w.nos), [['4']]); // ファイル内の二重登録
+  const late = C.readImport(b.rows, `${head}\n1,2027/01/01,普通預金,1,対象外,事業主借,1,対象外,x,甲社,\n2,2027/02/01,普通預金,1,対象外,事業主借,1,対象外,x,甲社,\n`, '2027-12-31');
+  assert.deepEqual(late.warnings.map((w) => w.nos), [['1', '2']]);
+  assert.equal(b.s.entries.size, 0);
+  b.do(...r.entries.map(({ data }) => ({ kind: 'entry', op: 'create', data })));
+  assert.equal(b.s.entries.size, 4);
+});
+
+test('CSV取込: 誤りがあれば行番号を示して拒否する', () => {
+  const b = new Book(), head = C.IMPORT_COLUMNS.join(',');
+  const bad = (re, ...lines) => { const r = C.readImport(b.rows, [head, ...lines].join('\n'), '2027-01-31'); assert.match(r.errors.join('\n'), re); };
+  const ok = '1,2027/01/05,普通預金,5,対象外,売掛金,5,対象外,x,甲社,通常';
+  bad(/仕訳がありません/);
+  bad(/2行目: 借方科目「預金」/, ok.replace('普通預金', '預金'));
+  bad(/2行目: 借方税区分「」/, ok.replace('対象外', ''));
+  bad(/2行目: 借方金額/, ok.replace('普通預金,5', '普通預金,1.5'));
+  bad(/2行目: 列の数/, `${ok},`);
+  bad(/3行目: 取引No 1 の取引日/, ok, ok.replace('01/05', '01/06'));
+  bad(/4行目: 取引No 1 の行が離れて/, ok, ok.replace(/^1/, '2'), ok);
+  bad(/取引No 1: 借方合計と貸方合計/, ok.replace('売掛金,5', '売掛金,6'));
+  bad(/会計年度/, ok.replace('2027', '2030'));
+  bad(/引用符/, `"${ok}`);
+  assert.match(C.readImport(b.rows, '取引No,備考\n', '2027-01-31').errors.join(), /列がありません.*備考/s);
+  const many = Array.from({ length: C.IMPORT_MAX + 1 }, (_, i) => ok.replace(/^1/, i + 1));
+  bad(/200件まで/, ...many);
+});

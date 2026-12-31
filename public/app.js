@@ -253,6 +253,47 @@ function entryForm(src, editing = null) {
   draw();
 }
 
+/* 仕訳のCSV取込 */
+pages.import = () => {
+  main.innerHTML = html`<h1>CSV取込</h1>
+    <p>CSVファイルの仕訳をまとめて登録します。ファイルを選ぶと内容を検査して表示します。「登録」を押すまで帳簿には記録されません。</p>
+    <p class="row"><label class="f">CSVファイル<input type="file" id="file" accept=".csv,text/csv"></label><button id="sample">見本をダウンロード</button></p>
+    <div id="result" aria-live="polite"></div>
+    <p class="muted small">列の意味は<a href="#/docs/operation-manual">操作説明書</a>にあります。一度に取り込めるのは${C.IMPORT_MAX}件までです。</p>`.s;
+  const box = $('#result');
+  $('#sample').addEventListener('click', () => download('仕訳取込_見本.csv', `\ufeff${C.IMPORT_COLUMNS.join(',')}\r\n1,${year}/01/31,売掛金,110000,対象外,売上,100000,課税売上10%,1月分,見本商事,通常\r\n1,${year}/01/31,,,,仮受消費税,10000,課税売上10%,1月分,見本商事,通常\r\n`));
+  $('#file').addEventListener('change', async (ev) => {
+    const file = ev.target.files[0];
+    box.innerHTML = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    let src;
+    try { src = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { src = new TextDecoder('shift_jis').decode(buf); } // Excelの既定の文字コード
+    const r = C.readImport(rows, src, today());
+    if (r.errors.length) {
+      box.innerHTML = html`<p>取り込めない箇所があります。ファイルを直して、もう一度選んでください。</p>${warnBox(r.errors.slice(0, 50), 'bad')}${r.errors.length > 50 && html`<p>ほか${r.errors.length - 50}件</p>`}`.s;
+      return;
+    }
+    const lines = (d, s) => d.lines.filter((l) => l.side === s), total = r.entries.reduce((a, e) => a + C.totalOf(e.data), 0);
+    box.innerHTML = html`${warnBox(r.warnings.map((w) => `${w.message}(${w.nos.length}件: 取引No ${w.nos.slice(0, 20).join('、')}${w.nos.length > 20 ? ' ほか' : ''})`))}
+      <div class="row between"><p><b>${r.entries.length}件 / 合計 ${yen(total)}円</b></p><button class="primary" id="go">${r.entries.length}件を登録</button></div>
+      <div class="scroll"><table class="journal"><thead><tr><th>取引No</th><th>日付</th><th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th><th>摘要 / 取引先</th></tr></thead>
+      ${r.entries.map(({ no, data }) => {
+        const d = lines(data, 'D'), c = lines(data, 'C');
+        const cells = (l) => html`<td>${l && C.accountName(S, l.account)}${l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`}</td><td class="n">${yen(l?.amount)}</td>`;
+        return html`<tbody class="g">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => html`<tr><td>${i === 0 && no}</td><td class="nw">${i === 0 && data.date}</td>${cells(d[i])}${cells(c[i])}
+          <td>${i === 0 && html`${data.description}${data.partner && html` <span class="muted">/ ${data.partner}</span>`}${data.source === 'opening' && html` <span class="tag">開始残高</span>`}`}</td></tr>`)}</tbody>`;
+      })}</table></div>`.s;
+    $('#go').addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      if (await dialog(html`<h3>${r.entries.length}件の仕訳を登録しますか</h3><p>登録した記録は消せません。誤りは1件ずつ訂正・取消します。</p>`, { ok: '登録する' })
+        && await commit(r.entries.map(({ data }) => ({ kind: 'entry', op: 'create', data })), `${r.entries.length}件を登録しました`)) { location.hash = '#/journal'; return; }
+      b.disabled = false;
+    });
+  });
+};
+
 pages.entry = (id) => {
   const e = S.entries.get(id);
   if (!e) return notFound();
@@ -517,7 +558,7 @@ pages.docs = async (name) => {
 };
 
 /* ---------- 画面遷移 ---------- */
-const NAV = [['', 'ホーム'], ['new', '仕訳入力'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], '管理', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類'], ['practice', '練習モード']];
+const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], '管理', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'], ['backup', 'バックアップ'], ['docs', '書類'], ['practice', '練習モード']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; if (!practice) localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
