@@ -633,19 +633,21 @@ pages.users = () => {
   }));
 };
 pages.backup = () => {
-  const state = (l) => (l.backup?.mismatch ? ['bad', '控えと不一致'] : isStale(l) ? ['bad', l.backup ? '3日以上停止' : '未作成'] : l.backup ? ['ok', '正常'] : ['', l.count ? '次の自動実行を待っています' : '初期設定前']);
-  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale);
-  main.innerHTML = html`<h1>バックアップ</h1><p>すべての帳簿を、毎日 3:15 に帳簿ごとに保存します。</p>${!ledgers && LIST_ERROR}
-    ${stale && html`<div class="note bad">3日以上バックアップを確認できていない帳簿があります。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
+  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.filter(isStale);
+  // 全員分を1つの状態にまとめる。最終確認は、いちばん遅れている帳簿に合わせる
+  const used = list.filter((l) => l.admin || l.count), at = (k) => used.map((l) => l.backup?.[k]).filter(Boolean).sort();
+  const checked = at('checkedAt').length === used.length && at('checkedAt')[0], saved = at('savedAt').at(-1);
+  const [cls, name] = bad.length ? ['bad', '控えと不一致'] : stale.length ? ['bad', '保存できていません'] : checked ? ['ok', '正常'] : ['', '次の自動実行を待っています'];
+  main.innerHTML = html`<h1>バックアップ</h1><p>利用者全員のデータを、毎日 3:15 に自動で保存します。</p>${!ledgers && LIST_ERROR}
+    ${stale.length > 0 && html`<div class="note bad">3日以上、自動バックアップを確認できていません${stale.length < used.length && `(${stale.map((l) => l.email).join('、')})`}。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
     ${bad.map((l) => html`<div class="note bad"><p>${l.email} の帳簿の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
-    ${ledgers && !stale && !bad.length && html`<div class="note ok">自動バックアップに異常はありません。</div>`}
-    <div class="scroll"><table class="broad"><thead><tr><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td></tr>`; })}</tbody></table></div>
+    ${ledgers && html`<dl><dt>状態</dt><dd class="state ${cls}">${name}</dd><dt>最終確認</dt><dd>${checked ? dt(checked) : '—'}</dd><dt>最終保存</dt><dd>${saved ? dt(saved) : '—'}</dd></dl>`}
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
     <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、Google Driveにも毎月保存します(設定方法は<a href="https://github.com/hiro2tdn/aoiro-ledger#google-driveへの自動保存" target="_blank" rel="noopener">README</a>)。復元の方法は<a href="#/docs/backup-restore?admin">復元手順</a>にあります。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
-      for (const l of list.filter((x) => x.admin || x.count)) await api('/api/backup', { ledger: l.id });
+      for (const l of used) await api('/api/backup', { ledger: l.id });
       await load(); toast('バックアップしました'); route();
     } catch (e) { ev.target.disabled = false; alertBox(e.message); }
   });
@@ -676,25 +678,28 @@ function markdown(src, values = {}) {
   }
   return out.join('');
 }
-async function readDoc(name) {
+/** common は、利用者ごとの記入内容を含む段落と表を除く(管理者用) */
+async function readDoc(name, common = false) {
   const res = await fetch(`/docs/${name}.md`).catch(() => null);
   if (!res?.ok) throw new Error('書類を読み込めませんでした。画面を再読込してください。');
-  const src = await res.text(), { values, missing } = C.fillDoc(S.settings, src);
+  let src = await res.text();
+  if (common) src = src.split(/\n{2,}/).filter((p) => !['事業者名', ...DOC_FIELDS.map((f) => f.name)].some((n) => p.includes(`〔${n}〕`))).join('\n\n');
+  const { values, missing } = C.fillDoc(S.settings, src);
   return { body: markdown(src, values), missing };
 }
 const DOC_STYLE = `body{max-width:820px;margin:2em auto;padding:0 1em;font-family:sans-serif;line-height:1.7}article+article{break-before:page;margin-top:4em}
 table{border-collapse:collapse;margin-bottom:1em}th,td{border:1px solid #999;padding:4px 8px;text-align:left;overflow-wrap:anywhere}tr{break-inside:avoid}pre{background:#f3f3f3;padding:1em;white-space:pre-wrap;overflow-wrap:anywhere}
 @media print{body{margin:0;max-width:none;font-size:10pt}article+article{margin-top:0}}`;
 /** 記入内容を差し込んだ書類を、単独で開けるHTMLファイルにする。 */
-async function downloadDocs(names, title) {
-  const docs = await Promise.all(names.map(readDoc)), missing = [...new Set(docs.flatMap((d) => d.missing))];
+async function downloadDocs(names, title, common) {
+  const docs = await Promise.all(names.map((n) => readDoc(n, common))), missing = [...new Set(docs.flatMap((d) => d.missing))];
   if (missing.length && !await dialog(html`<h3>未入力の項目があります</h3><p>${missing.join('、')}</p><p>未入力の項目は〔 〕のまま残ります。</p>`, { ok: 'このままダウンロード' })) return;
   download(`${title}_${today()}.html`, html`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>${new Safe(DOC_STYLE)}</style></head><body>${docs.map((d) => html`<article>${new Safe(d.body)}</article>`)}</body></html>`.s, 'text/html;charset=utf-8');
 }
-const onDownload = (names, title) => $('#dl').addEventListener('click', async (ev) => {
+const onDownload = (names, title, common = false) => $('#dl').addEventListener('click', async (ev) => {
   const b = ev.currentTarget;
   b.disabled = true;
-  try { await downloadDocs(names, title); } catch (e) { await alertBox(e.message); } finally { b.disabled = false; }
+  try { await downloadDocs(names, title, common); } catch (e) { await alertBox(e.message); } finally { b.disabled = false; }
 });
 function docsForm() {
   const d = S.settings.docs ?? {};
@@ -720,11 +725,11 @@ pages.docs = async (name, q) => {
   }
   const at = location.hash;
   let d;
-  try { d = await readDoc(name); } catch (e) { d = { body: esc(e.message), missing: [] }; }
+  try { d = await readDoc(name, admin); } catch (e) { d = { body: esc(e.message), missing: [] }; }
   if (location.hash !== at) return; // 読み込み中に別の画面へ移った
   main.innerHTML = html`<div class="row between no-print">${admin ? html`<span></span>` : html`<a href="#/docs">書類の一覧</a>`}<div class="row">${!admin && html`<a class="btn" href="#/docs/edit">記入内容を入力</a>`}<button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>
-    ${!admin && d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
-  onDownload([name], DOCS[name]);
+    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
+  onDownload([name], DOCS[name], admin);
   $('#print').addEventListener('click', () => print());
 };
 
