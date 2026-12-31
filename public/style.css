@@ -54,6 +54,12 @@ input[type=checkbox] { width: 17px; height: 17px; margin: 0; accent-color: var(-
 input, select, button, textarea { font: inherit; color: var(--ink); }
 label.f input, label.f select { font-size: 15px; }
 input:not([type=checkbox]), select { height: 40px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); max-width: 100%; }
+/* 日付: 年/月/日の文字入力の右端にカレンダーのボタンを重ねる。標準の日付欄はカレンダーを開くためだけに使う */
+.date { position: relative; display: block; width: 160px; max-width: 100%; }
+.date .ymd { width: 100%; min-width: 0; padding-right: 38px; font-variant-numeric: tabular-nums; }
+.date .cal { position: absolute; z-index: 1; top: 1px; right: 1px; width: 36px; height: 38px; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%231b4a9c' stroke-width='1.5' stroke-linecap='round'%3E%3Crect x='2.5' y='3.5' width='13' height='12' rx='1.5'/%3E%3Cpath d='M2.5 7.5h13M6 2v3M12 2v3'/%3E%3C/svg%3E") center / 18px no-repeat; }
+.date .cal:disabled { opacity: .4; }
+.date input[type=date] { position: absolute; left: 0; bottom: 0; width: 100%; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 /* プルダウンの矢印はブラウザ標準のものを使わない */
 select { appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%231b4a9c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4.2 6 8.2 10 4.2'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 12px; text-overflow: ellipsis; cursor: pointer; }
 select:disabled { background-image: none; cursor: default; }
@@ -150,7 +156,7 @@ dialog .row { justify-content: flex-end; margin-top: 20px; }
 .docfield + .docfield { border-top: 1px solid var(--rule); }
 .docfield label { font-weight: 700; }
 .docfield p { margin: 2px 0 0; }
-.docfield input { width: 100%; min-width: 0; }
+.docfield input, .docfield .date { width: 100%; min-width: 0; }
 .doc code { background: var(--soft); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
 .doc pre { background: var(--soft); padding: 14px; border-radius: 8px; overflow-x: auto; }
 .doc pre code { padding: 0; }
@@ -197,7 +203,7 @@ body:has(#top[hidden]) { display: block; }
   table.broad { min-width: 760px; }
   dl.inline { display: grid; }
   .filter label.f { flex: 1 1 140px; min-width: 0; }
-  .filter label.f input, .filter label.f select { width: 100%; min-width: 0; }
+  .filter label.f input, .filter label.f select, .filter .date { width: 100%; min-width: 0; }
   .overview { padding: 20px 18px; }
   .hero { font-size: 36px; }
   .sides { grid-template-columns: minmax(0, 1fr); }

@@ -23,6 +23,12 @@ class Book {
 const entry = (date, lines, extra = {}) => ({ year: Number(date.slice(0, 4)), date, description: '摘要', partner: '甲社', source: null, lines: lines.map(([side, account, amount, tax = 'none']) => ({ side, account, amount, tax })), ...extra });
 const sale = (net) => [['D', '104', net * 1.1], ['C', '401', net, 's10'], ['C', '211', net * 0.1, 's10']];
 
+test('日付: 日本式の入力を読み取り、年/月/日で表示する', () => {
+  for (const s of ['2027/1/5', '2027/01/05', '2027-01-05', '2027.1.5', '20270105', '2027年1月5日', ' ２０２７／１／５ ']) assert.equal(C.parseDate(s), '2027-01-05', s);
+  for (const s of ['', null, '2027/2/30', '01/05/2027', '2027/1-5', '1/5', 'abc']) assert.equal(C.parseDate(s), null, String(s));
+  assert.deepEqual([C.showDate('2027-01-05'), C.showDate('2027-01'), C.showDate(null)], ['2027/01/05', '2027/01', '']);
+});
+
 test('日付: 2か月期限は月末で丸める', () => {
   assert.equal(C.addMonths('2026-12-31', 2), '2027-02-28');
   assert.equal(C.addMonths('2027-12-31', 2), '2028-02-29');
