@@ -1,5 +1,5 @@
 import { applyRow, buildState, jstNow, makeBackup, prepareOp } from '../public/shared/core.js';
-import { authenticate, wrongEnv } from './auth.js';
+import { authenticate } from './auth.js';
 import { runBackup, readStatus } from './backup.js';
 import files from './static.gen.js'; // scripts/build-static.mjs が生成
 
@@ -64,7 +64,6 @@ async function commit(request, env, actor) {
 
 async function handle(request, env) {
   const url = new URL(request.url);
-  if (wrongEnv(url.hostname, env)) return json({ error: 'アプリとデータベースの組み合わせが違います(テスト用と本番用の取り違え)。公開の設定を確認してください' }, 500);
   const who = await authenticate(request, env);
   if (!who.ok) return json({ error: who.error }, 403);
   const route = `${request.method} ${url.pathname}`;
@@ -76,7 +75,7 @@ async function handle(request, env) {
   if (who.service) return json({ error: 'サービストークンではバックアップの取得だけができます' }, 403);
   if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: '送信元が不正です' }, 403);
 
-  if (route === 'GET /api/log') return json({ rows: await allRows(env.DB), backup: await readStatus(env), test: env.APP_ENV === 'test' });
+  if (route === 'GET /api/log') return json({ rows: await allRows(env.DB), backup: await readStatus(env) });
   if (route === 'POST /api/commit') return commit(request, env, who.actor);
   if (route === 'POST /api/backup') return json({ backup: await runBackup(env, await allRows(env.DB)) });
   if (url.pathname.startsWith('/api/')) return json({ error: '見つかりません' }, 404);

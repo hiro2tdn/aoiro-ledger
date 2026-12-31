@@ -19,22 +19,6 @@
   ],
   "kv_namespaces": [{ "binding": "BACKUP", "id": "752078fef01049b2963877a127dc121f" }],
   // 毎日 18:15 UTC = 翌 03:15 JST に自動バックアップ
-  "triggers": { "crons": ["15 18 * * *"] },
-  // テスト用。本番とは別のアプリ・データベース・バックアップ先を使う(`--env test` を付けたときだけ有効)
-  "env": {
-    "test": {
-      "name": "aoiro-ledger-test",
-      "vars": { "APP_ENV": "test" },
-      "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "aoiro-ledger-test",
-          "database_id": "3e2883c5-89ee-4aca-b7e4-52d715f9c80e",
-          "migrations_dir": "migrations"
-        }
-      ],
-      "kv_namespaces": [{ "binding": "BACKUP", "id": "648428f0ff4b426a939d244f45833a1c" }]
-    }
-  }
+  "triggers": { "crons": ["15 18 * * *"] }
   // TEAM_DOMAIN / POLICY_AUD / ALLOWED_EMAIL / BACKUP_CLIENT_ID は `wrangler secret put` で登録する
 }

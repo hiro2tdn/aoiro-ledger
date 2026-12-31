@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { setupOps } from './helper.mjs';
-import { wrongEnv } from '../src/auth.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'ledger-test-')), PORT = 18787, URL_ = `http://localhost:${PORT}`;
 const wr = (args, opt = {}) => execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, ...opt });
@@ -37,15 +36,6 @@ before(async () => {
 after(() => { try { process.kill(-proc.pid); } catch { /* 終了済み */ } jwks?.close(); rmSync(dir, { recursive: true, force: true }); });
 
 const sale = (amount) => ({ kind: 'entry', op: 'create', data: { year: 2027, date: '2027-01-05', source: null, description: "O'Reilly \"引用\"\n改行", partner: '甲社', lines: [{ side: 'D', account: '104', amount, tax: 'none' }, { side: 'C', account: '401', amount, tax: 'none' }] } });
-
-test('テスト用と本番用の接続先の取り違えを検出する', () => {
-  const prod = 'aoiro-ledger.example.workers.dev', tst = 'aoiro-ledger-test.example.workers.dev', t = { APP_ENV: 'test' };
-  assert.deepEqual([wrongEnv(prod, {}), wrongEnv(tst, t), wrongEnv('localhost', {}), wrongEnv('localhost', t)], [false, false, false, false]);
-  assert.deepEqual([wrongEnv(tst, {}), wrongEnv(prod, t)], [true, true]);
-  // 設定ファイルでも、接続先が重なっていないこと
-  const c = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
-  for (const k of ['database_id', 'id']) { const ids = [...c.matchAll(new RegExp(`"${k}": "([^"]+)"`, 'g'))].map((m) => m[1]); assert.equal(ids.length, 2); assert.equal(new Set(ids).size, 2); }
-});
 
 test('認証: 本人以外は静的ファイルも含めて拒否する', async () => {
   const other = await generateKeyPair('RS256');
