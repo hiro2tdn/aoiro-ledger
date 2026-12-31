@@ -8,7 +8,8 @@ const esc = (v) => (v instanceof Safe ? v.s : Array.isArray(v) ? v.map(esc).join
 const html = (parts, ...vals) => new Safe(parts.reduce((a, p, i) => a + esc(vals[i - 1]) + p));
 const yen = (n) => (n == null ? '' : n.toLocaleString('ja-JP'));
 const nz = (n) => (n ? yen(n) : '');
-const dt = (at) => at.slice(0, 16).replace('T', ' ');
+const ymd = C.showDate;
+const dt = (at) => ymd(at.slice(0, 16)).replace('T', ' ');
 const parseAmount = (s) => { const t = String(s).normalize('NFKC').replace(/[,\s円¥]/g, ''); return t === '' ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -99,6 +100,27 @@ const opts = (pairs, sel) => pairs.map(([v, t]) => html`<option value="${v}" ${n
 const taxOpts = (sel) => opts(Object.entries(TAX_CODES).map(([k, t]) => [k, t.name]), sel);
 const accountOpts = (sel) => Object.entries(CATEGORIES).map(([c, n]) => html`<optgroup label="${n}">${opts(C.sortedAccounts(S).filter((a) => a.category === c && (a.active || a.code === sel)).map((a) => [a.code, a.name]), sel)}</optgroup>`);
 const schemeOpts = (sel) => opts(Object.entries(SCHEMES).map(([k, s]) => [k, s.name]), sel);
+/**
+ * 日付の入力欄。ブラウザ標準の欄は言語設定によって月/日/年になるため、年/月/日の文字入力とカレンダーを組み合わせる。
+ * 送信する値は標準の欄(YYYY-MM-DD)が持ち、文字入力はそこへ写す。
+ */
+const dateInput = (name, value, { id, describedby, min, max, required, readonly } = {}) => html`<span class="date"><input type="text" class="ymd" ${id && new Safe(`id="${id}"`)} ${describedby && new Safe(`aria-describedby="${describedby}"`)} inputmode="text" maxlength="20" placeholder="年/月/日" value="${ymd(value)}" ${required && new Safe('required')} ${readonly && new Safe('readonly')}>
+  <button type="button" class="cal" aria-label="カレンダーから選ぶ" ${readonly && new Safe('disabled')}></button><input type="date" name="${name}" value="${value}" min="${min}" max="${max}" tabindex="-1" aria-hidden="true"></span>`;
+const dateParts = (el) => { const box = el.closest?.('.date'); return box && { text: $('.ymd', box), native: $('[type=date]', box) }; };
+document.addEventListener('input', (ev) => {
+  const p = dateParts(ev.target);
+  if (!p) return;
+  if (ev.target === p.native) { p.text.value = ymd(p.native.value); p.text.setCustomValidity(''); return; }
+  const v = C.parseDate(p.text.value), { min, max } = p.native, out = v && ((min && v < min) || (max && v > max));
+  p.text.setCustomValidity(!p.text.value.trim() || (v && !out) ? '' : v ? `${ymd(min)} から ${ymd(max)} までの日付を入力してください` : '日付は 2027/01/31 の形で入力してください');
+  p.native.value = v && !out ? v : '';
+}, true);
+document.addEventListener('focusout', (ev) => { const p = dateParts(ev.target); if (p && ev.target === p.text && p.native.value) p.text.value = ymd(p.native.value); });
+document.addEventListener('click', (ev) => {
+  if (!ev.target.matches?.('button.cal')) return;
+  const { native } = dateParts(ev.target);
+  try { native.showPicker(); } catch { native.focus(); native.click(); }
+});
 const accLink = (code, y = year) => html`<a href="#/ledger/${code}/${y}">${C.accountName(S, code)}</a>`;
 const entryLink = (e) => html`<a href="#/entry/${e.id}">${e.id}</a>`;
 const flags = (e) => [
@@ -116,7 +138,7 @@ function journalTable(entries) {
     const d = e.cur.lines.filter((l) => l.side === 'D'), c = e.cur.lines.filter((l) => l.side === 'C'), n = Math.max(d.length, c.length);
     const tx = (l) => l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`;
     return html`<tbody class="g ${e.deleted ? 'void' : ''}">${Array.from({ length: n }, (_, i) => html`<tr>
-      <td class="nw">${i === 0 && e.cur.date}</td><td class="nw keep">${i === 0 && entryLink(e)}</td>
+      <td class="nw">${i === 0 && ymd(e.cur.date)}</td><td class="nw keep">${i === 0 && entryLink(e)}</td>
       <td>${d[i] && accLink(d[i].account, e.cur.year)}${tx(d[i])}</td><td class="n">${yen(d[i]?.amount)}</td>
       <td>${c[i] && accLink(c[i].account, e.cur.year)}${tx(c[i])}</td><td class="n">${yen(c[i]?.amount)}</td>
       <td class="${e.deleted ? 'keep' : ''}">${i === 0 && html`${e.cur.description}${e.cur.partner && html` <span class="muted">/ ${e.cur.partner}</span>`} ${flags(e)}`}</td></tr>`)}</tbody>`;
@@ -167,9 +189,9 @@ pages.setup = () => {
 
 function statusBox() {
   const st = C.inputStatus(S, today()), over = st.missing.filter((m) => m.over), soon = st.missing.filter((m) => !m.over);
-  return html`<dl class="inline"><dt>最終入力日時</dt><dd>${st.last ? dt(st.last) : 'まだ入力がありません'}</dd><dt>最後の取引日</dt><dd>${st.lastDate ?? '—'}</dd></dl>
-  ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => m.month).slice(-12).join('、')}</div>`}
-  ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${m.month}(月初の取引は${m.deadline}まで)`).join('、')}</div>`}`;
+  return html`<dl class="inline"><dt>最終入力日時</dt><dd>${st.last ? dt(st.last) : 'まだ入力がありません'}</dd><dt>最後の取引日</dt><dd>${st.lastDate ? ymd(st.lastDate) : '—'}</dd></dl>
+  ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => ymd(m.month)).slice(-12).join('、')}</div>`}
+  ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${ymd(m.month)}(月初の取引は${ymd(m.deadline)}まで)`).join('、')}</div>`}`;
 }
 const backupStale = () => !backup || Date.now() - Date.parse(backup.checkedAt) > 3 * 86400000;
 
@@ -199,7 +221,7 @@ function entryForm(src, editing = null) {
   main.innerHTML = html`<h1>${editing ? `仕訳の訂正 ${editing.id}` : opening ? '開始残高の登録' : '仕訳入力'}</h1>
   ${!editing && !opening && statusBox()}
   <form autocomplete="off"><div class="row">
-    <label class="f">取引日<input type="date" name="date" required min="${y}-01-01" max="${y}-12-31" value="${src.date}" ${new Safe(opening ? 'readonly' : '')}></label>
+    <label class="f">取引日${dateInput('date', src.date, { min: `${y}-01-01`, max: `${y}-12-31`, required: true, readonly: opening })}</label>
     <label class="f grow">摘要<input name="description" class="wide" maxlength="200" value="${src.description}"></label>
     <label class="f grow">取引先<input name="partner" list="partners" maxlength="100" value="${src.partner}"></label>
     <datalist id="partners">${[...new Set(C.entriesOf(S).map((e) => e.cur.partner).filter(Boolean))].map((p) => html`<option value="${p}">`)}</datalist></div>
@@ -298,7 +320,7 @@ pages.import = () => {
       ${r.entries.map(({ no, data }) => {
         const d = lines(data, 'D'), c = lines(data, 'C');
         const cells = (l) => html`<td>${l && C.accountName(S, l.account)}${l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`}</td><td class="n">${yen(l?.amount)}</td>`;
-        return html`<tbody class="g">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => html`<tr><td>${i === 0 && no}</td><td class="nw">${i === 0 && data.date}</td>${cells(d[i])}${cells(c[i])}
+        return html`<tbody class="g">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => html`<tr><td>${i === 0 && no}</td><td class="nw">${i === 0 && ymd(data.date)}</td>${cells(d[i])}${cells(c[i])}
           <td>${i === 0 && html`${data.description}${data.partner && html` <span class="muted">/ ${data.partner}</span>`}${data.source === 'opening' && html` <span class="tag">開始残高</span>`}`}</td></tr>`)}</tbody>`;
       })}</table></div>`.s;
     $('#go').addEventListener('click', async (e) => {
@@ -318,12 +340,12 @@ pages.entry = (id) => {
     const changed = prev && !prev.lines.some((p) => JSON.stringify(p) === JSON.stringify(l));
     return html`<tr class="${changed ? 'changed' : ''}"><td>${l.side === 'D' ? '借方' : '貸方'}</td><td><a href="#/ledger/${l.account}/${e.cur.year}">${C.accountNameAt(S, l.account, r.seq)}</a></td><td class="n">${yen(l.amount)}</td><td>${TAX_CODES[l.tax].name}</td></tr>`;
   })}</tbody></table></div>`;
-  const fld = (r, prev, k, name) => html`<dt>${name}</dt><dd><span class="${prev && prev[k] !== r.data[k] ? 'changed' : ''}">${r.data[k] || '(空欄)'}</span></dd>`;
+  const fld = (r, prev, k, name) => html`<dt>${name}</dt><dd><span class="${prev && prev[k] !== r.data[k] ? 'changed' : ''}">${(k === 'date' ? ymd(r.data[k]) : r.data[k]) || '(空欄)'}</span></dd>`;
   const last = e.revs.at(-1);
   main.innerHTML = html`<div class="row between head"><h1>仕訳 ${e.id}</h1><div class="row"><button data-act="copy">複写して入力</button>${!e.deleted && html`<a class="btn" href="#/edit/${e.id}">訂正</a><button class="danger" data-act="del">取消(削除)</button>`}</div></div>
     ${e.deleted && html`<div class="note bad">この仕訳は ${dt(last.at)} に取消されました。理由: ${last.reason}</div>`}
     <dl>${fld(last, null, 'date', '取引日')}${fld(last, null, 'description', '摘要')}${fld(last, null, 'partner', '取引先')}
-    <dt>登録日時</dt><dd>${dt(e.createdAt)}(取引日から${C.elapsedDays(e.createdAt, e.cur.date)}日 / 入力期限 ${C.inputDeadline(e.cur.date)}) ${flags(e)}</dd></dl>
+    <dt>登録日時</dt><dd>${dt(e.createdAt)}(取引日から${C.elapsedDays(e.createdAt, e.cur.date)}日 / 入力期限 ${ymd(C.inputDeadline(e.cur.date))}) ${flags(e)}</dd></dl>
     ${linesTable(last)}
     <h2>訂正・削除の履歴</h2><p class="muted small">新しい順。直前の版から変わった箇所に色を付けています。</p>
     ${[...e.revs].reverse().map((r) => { const prev = e.revs[r.rev - 2]?.data; return html`<div class="rev"><p><b>第${r.rev}版 ${C.OPS[r.op]}</b> ${dt(r.at)} <span class="muted small">操作者 ${r.actor} / 操作ログ ${r.seq}番</span>${r.reason && html`<br>理由: ${r.reason}`}</p>
@@ -338,11 +360,12 @@ pages.entry = (id) => {
 const checkbox = (q, n, label) => html`<label class="check"><input type="checkbox" name="${n}" value="1" ${new Safe(q.get(n) ? 'checked' : '')}>${label}</label>`;
 /** 仕訳帳と総勘定元帳に共通の検索条件 */
 const commonFilter = (q) => ({ from: q.get('from'), to: q.get('to'), min: parseAmount(q.get('min') ?? ''), max: parseAmount(q.get('max') ?? ''), partner: q.get('partner'), noPartner: !!q.get('nopartner') });
-const commonFields = (q) => html`<label class="f">取引日(から)<input type="date" name="from" value="${q.get('from')}"></label><label class="f">取引日(まで)<input type="date" name="to" value="${q.get('to')}"></label>
+const commonFields = (q) => html`<label class="f">取引日(から)${dateInput('from', q.get('from'))}</label><label class="f">取引日(まで)${dateInput('to', q.get('to'))}</label>
     <label class="f">金額(以上)<input class="amt" name="min" inputmode="numeric" value="${q.get('min')}"></label><label class="f">金額(以下)<input class="amt" name="max" inputmode="numeric" value="${q.get('max')}"></label>
     <label class="f">取引先<input name="partner" value="${q.get('partner')}"></label>`;
 /** フォームの検索条件をURLの形にする。金額が正しくなければ知らせて null を返す。 */
 function filterQuery(form) {
+  if (!form.reportValidity()) return null;
   const d = [...new FormData(form)].filter(([, v]) => v);
   if (d.some(([k, v]) => ['min', 'max'].includes(k) && Number.isNaN(parseAmount(v)))) { alertBox('金額は整数で入力してください'); return null; }
   return String(new URLSearchParams(d));
@@ -381,7 +404,7 @@ pages.ledger = (arg, q) => {
     <div class="row between"><p>${filtered && `条件に一致した${books.reduce((n, [, L]) => n + L.rows.length, 0)}行だけを表示しています。残高は全取引から計算した金額です。`}</p><button id="csv">CSV出力(${code === 'all' ? '全科目' : '表示中の科目'})</button></div>
     ${books.length ? books.map(([, L]) => html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table class="broad">
       <thead><tr><th>日付</th><th>仕訳番号</th><th>相手科目</th><th>摘要 / 取引先</th><th class="n">借方</th><th class="n">貸方</th><th class="n">残高</th></tr></thead><tbody>
-      ${L.rows.map((r) => html`<tr><td class="nw">${r.entry.cur.date}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${r.entry.cur.description}${r.entry.cur.partner && html` <span class="muted">/ ${r.entry.cur.partner}</span>`} ${flags(r.entry)}</td><td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
+      ${L.rows.map((r) => html`<tr><td class="nw">${ymd(r.entry.cur.date)}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${r.entry.cur.description}${r.entry.cur.partner && html` <span class="muted">/ ${r.entry.cur.partner}</span>`} ${flags(r.entry)}</td><td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
       <tr class="total"><td colspan="4">${filtered ? '表示した行の合計' : '合計'}</td><td class="n">${yen(L.debit)}</td><td class="n">${yen(L.credit)}</td><td class="n">${!filtered && yen(L.balance)}</td></tr></tbody></table></div>`) : html`<p class="muted">${filtered ? '該当する行はありません。' : 'この年度の仕訳はまだありません。'}</p>`}`.s;
   if (code === 'all') $('#acc').value = 'all';
   const go = () => { const query = filterQuery($('form.filter')); if (query !== null) location.hash = `#/ledger/${$('#acc').value}${query && `?${query}`}`; };
@@ -410,7 +433,7 @@ pages.kessan = () => {
     <section><h2>2. 月別売上(収入)金額及び仕入金額</h2><table class="narrow"><thead><tr><th>月</th><th class="n">売上(収入)金額</th><th class="n">仕入金額</th></tr></thead><tbody>${k.monthly.map((m, i) => html`<tr><td>${i + 1}月</td><td class="n">${yen(m.sales)}</td><td class="n">${yen(m.purchase)}</td></tr>`)}
     <tr><td>雑収入</td><td class="n">${yen(k.misc)}</td><td></td></tr><tr class="total"><td>計</td><td class="n">${yen(k.revenue)}</td><td class="n">${yen(k.purchase)}</td></tr></tbody></table></section></div>
     <h2>3. 減価償却費の計算</h2>${k.depr.length ? html`<div class="scroll"><table><thead><tr><th>資産の名称</th><th>取得年月</th><th class="n">取得価額</th><th>償却方法</th><th class="n">耐用年数</th><th class="n">償却期間</th><th class="n">本年分の償却費</th><th class="n">事業専用割合</th><th class="n">必要経費算入額</th><th class="n">未償却残高</th></tr></thead><tbody>
-    ${k.depr.map((d) => html`<tr><td><a href="#/assets/${d.id}">${d.asset.name}</a></td><td>${d.asset.acquired.slice(0, 7)}</td><td class="n">${yen(d.asset.cost)}</td><td>${d.asset.method}</td><td class="n">${d.asset.life}年</td><td class="n">${d.months}/12月</td><td class="n">${yen(d.normal)}</td><td class="n">${d.ratio}%</td><td class="n">${yen(d.expense)}</td><td class="n">${yen(d.book)}</td></tr>`)}
+    ${k.depr.map((d) => html`<tr><td><a href="#/assets/${d.id}">${d.asset.name}</a></td><td>${ymd(d.asset.acquired.slice(0, 7))}</td><td class="n">${yen(d.asset.cost)}</td><td>${d.asset.method}</td><td class="n">${d.asset.life}年</td><td class="n">${d.months}/12月</td><td class="n">${yen(d.normal)}</td><td class="n">${d.ratio}%</td><td class="n">${yen(d.expense)}</td><td class="n">${yen(d.book)}</td></tr>`)}
     <tr class="total"><td colspan="8">計</td><td class="n">${yen(k.deprTotal)}</td><td></td></tr></tbody></table></div>` : html`<p class="muted">${year}年の償却額が登録された資産はありません。<a class="no-print" href="#/assets">減価償却資産を登録</a></p>`}
     <h2>4. 貸借対照表</h2><div class="cols">${[['資産の部', k.assets, k.assetTotal], ['負債・資本の部', k.liabs, k.liabTotal]].map(([t, xs, sum]) => html`<section><h3>${t}</h3><table class="narrow"><thead><tr><th>科目</th><th class="n">期首(1月1日)</th><th class="n">期末(12月31日)</th></tr></thead><tbody>${xs.map((x) => html`<tr><td>${x.label}</td><td class="n">${yen(x.open)}</td><td class="n">${yen(x.end)}</td></tr>`)}<tr class="total"><td>合計</td><td class="n">${yen(sum.open)}</td><td class="n">${yen(sum.end)}</td></tr></tbody></table></section>`)}</div>`.s;
 };
@@ -437,13 +460,13 @@ pages.assets = (id) => {
   if (!id) {
     main.innerHTML = html`<div class="row between head"><h1>減価償却資産</h1><a class="btn primary" href="#/assets/new">資産を登録</a></div>
     <p>決算書の「減価償却費の計算」へ転記する内容を登録します。償却額は年ごとに入力してください。償却費の仕訳は「仕訳入力」で別に登録します。</p>
-    ${S.assets.size ? html`<div class="scroll"><table><thead><tr><th>名称</th><th>取得日</th><th class="n">取得価額</th><th class="n">耐用年数</th><th>入力済みの年</th></tr></thead><tbody>${[...S.assets].map(([k, x]) => html`<tr><td><a href="#/assets/${k}">${x.name}</a></td><td>${x.acquired}</td><td class="n">${yen(x.cost)}</td><td class="n">${x.life}年</td><td>${x.years.map((y) => y.year).join('、') || 'なし'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">登録された資産はありません。</p>`}`.s;
+    ${S.assets.size ? html`<div class="scroll"><table><thead><tr><th>名称</th><th>取得日</th><th class="n">取得価額</th><th class="n">耐用年数</th><th>入力済みの年</th></tr></thead><tbody>${[...S.assets].map(([k, x]) => html`<tr><td><a href="#/assets/${k}">${x.name}</a></td><td>${ymd(x.acquired)}</td><td class="n">${yen(x.cost)}</td><td class="n">${x.life}年</td><td>${x.years.map((y) => y.year).join('、') || 'なし'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">登録された資産はありません。</p>`}`.s;
     return;
   }
   const ys = structuredClone(a?.years ?? []);
   if (!ys.some((y) => y.year === year)) ys.push({ year, months: 12, normal: null, ratio: ys.at(-1)?.ratio ?? '', expense: null });
   main.innerHTML = html`<h1>${a ? `減価償却資産 ${a.name}` : '減価償却資産の登録'}</h1><form class="panel" autocomplete="off"><div class="row">
-    <label class="f">名称<input name="name" required maxlength="60" value="${a?.name}"></label><label class="f">取得日<input type="date" name="acquired" required value="${a?.acquired}"></label>
+    <label class="f">名称<input name="name" required maxlength="60" value="${a?.name}"></label><label class="f">取得日${dateInput('acquired', a?.acquired, { required: true })}</label>
     <label class="f">取得価額<input name="cost" class="amt" inputmode="numeric" required value="${yen(a?.cost)}"></label><label class="f">耐用年数<input name="life" class="short" inputmode="numeric" required value="${a?.life}"></label>
     <label class="f">償却方法<input name="method" value="${a?.method ?? '定額法'}"></label></div>
     <h2>年ごとの償却額</h2><div class="scroll"><table><thead><tr><th>年</th><th>償却期間(月)</th><th>本年分の償却費(全体)</th><th>事業専用割合(%)</th><th>必要経費算入額</th></tr></thead><tbody>${ys.sort((p, q) => p.year - q.year).map((y) => html`<tr data-y><td><input class="short" data-k="year" inputmode="numeric" aria-label="年" value="${y.year}"></td><td><input class="short" data-k="months" inputmode="numeric" aria-label="償却期間" value="${y.months}"></td><td><input class="amt" data-k="normal" inputmode="numeric" aria-label="本年分の償却費" value="${yen(y.normal)}"></td><td><input class="short" data-k="ratio" inputmode="decimal" aria-label="事業専用割合" value="${y.ratio}"></td><td><input class="amt" data-k="expense" inputmode="numeric" aria-label="必要経費算入額" value="${yen(y.expense)}"></td></tr>`)}</tbody></table></div>
@@ -524,12 +547,12 @@ const KINDS = { entry: '仕訳', account: '勘定科目', year: '年度', asset:
 pages.history = (_, q) => {
   const all = !!q.get('all'), changed = C.entriesOf(S, year, true).filter((e) => e.rev > 1);
   const revs = changed.flatMap((e) => e.revs.slice(1).map((r) => ({ e, r }))).sort((a, b) => b.r.seq - a.r.seq);
-  const brief = (d, seq) => html`${d.date} ${d.description} ${d.partner && `/ ${d.partner}`}<br>${['D', 'C'].map((s) => html`${s === 'D' ? '借' : '貸'} ${d.lines.filter((l) => l.side === s).map((l) => `${C.accountNameAt(S, l.account, seq)} ${yen(l.amount)}`).join('、')}<br>`)}`;
+  const brief = (d, seq) => html`${ymd(d.date)} ${d.description} ${d.partner && `/ ${d.partner}`}<br>${['D', 'C'].map((s) => html`${s === 'D' ? '借' : '貸'} ${d.lines.filter((l) => l.side === s).map((l) => `${C.accountNameAt(S, l.account, seq)} ${yen(l.amount)}`).join('、')}<br>`)}`;
   const log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
   main.innerHTML = html`<div class="row between head"><h1>訂正・削除履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
     ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead><tbody>${revs.map(({ e, r }) => { const p = e.revs[r.rev - 2]; return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td><td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`; })}</tbody></table></div>` : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
     <h2>操作ログ(全年度)</h2><p class="muted small">すべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/history?all=1">すべて表示</a>`}</p>
-    <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${r.at.slice(0, 19).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
+    <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${ymd(r.at.slice(0, 19)).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
   $('#csv').addEventListener('click', () => download(`訂正削除履歴_${year}.csv`, C.historyCsv(S, year)));
 };
 
@@ -625,7 +648,7 @@ const onDownload = (names, title) => $('#dl').addEventListener('click', async (e
 function docsForm() {
   const d = S.settings.docs ?? {};
   main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容を4つの書類の〔 〕に差し込みます。空欄のまま保存し、後から入力することもできます。</p>
-    <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<div class="docfield"><div><label for="doc-${f.key}">${f.name}</label><p id="hint-${f.key}" class="muted small">${f.hint}</p></div><input id="doc-${f.key}" name="${f.key}" type="${f.type ?? 'text'}" maxlength="200" value="${d[f.key]}" aria-describedby="hint-${f.key}"></div>`)}</div>
+    <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<div class="docfield"><div><label for="doc-${f.key}">${f.name}</label><p id="hint-${f.key}" class="muted small">${f.hint}</p></div>${f.type === 'date' ? dateInput(f.key, d[f.key], { id: `doc-${f.key}`, describedby: `hint-${f.key}` }) : html`<input id="doc-${f.key}" name="${f.key}" maxlength="200" value="${d[f.key]}" aria-describedby="hint-${f.key}">`}</div>`)}</div>
     <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。保存した内容は操作ログに残り、後から消せません。</p>
     <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
   onSubmit($('form'), async (f) => {
