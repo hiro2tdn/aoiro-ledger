@@ -240,13 +240,17 @@ export function addTaxLines(state, lines, included) {
 
 /* ---------- 検索 ---------- */
 /** 指定した条件すべてに一致(AND)する仕訳。金額は仕訳合計または各行の金額、取引先は取引先欄または摘要と照合する。 */
+const inRange = (f, n) => (f.min == null || n >= f.min) && (f.max == null || n <= f.max);
+const has = (field, q) => norm(field).includes(norm(q));
+/** 仕訳帳と元帳に共通の条件(日付・取引先)。noPartner は取引先が空欄の仕訳だけを探す。 */
+const matchesEntry = (d, f) => (!f.from || d.date >= f.from) && (!f.to || d.date <= f.to)
+  && (!f.partner || has(d.partner, f.partner) || has(d.description, f.partner))
+  && (!f.noPartner || !norm(d.partner));
 export function search(state, f = {}) {
   return entriesOf(state, f.year ?? null, f.deleted).filter((e) => {
-    const d = e.cur, has = (field, q) => norm(field).includes(norm(q));
-    const inRange = (n) => (f.min == null || n >= f.min) && (f.max == null || n <= f.max);
-    return (!f.from || d.date >= f.from) && (!f.to || d.date <= f.to)
-      && (inRange(totalOf(d)) || d.lines.some((l) => inRange(l.amount)))
-      && (!f.partner || has(d.partner, f.partner) || has(d.description, f.partner))
+    const d = e.cur;
+    return matchesEntry(d, f)
+      && (inRange(f, totalOf(d)) || d.lines.some((l) => inRange(f, l.amount)))
       && (!f.text || has(d.description, f.text))
       && (!f.account || d.lines.some((l) => l.account === f.account))
       && (!f.late || isLate(e.createdAt, d.date))
@@ -281,13 +285,15 @@ export function trialBalance(state, year) {
   return { rows, debit: total('debit'), credit: total('credit'), endD: total('endD'), endC: total('endC') };
 }
 
-export function ledger(state, year, code) {
+/** f で行を絞り込める。残高は絞り込む前の全行から計算し、借方・貸方の合計は絞り込んだ行だけを足す。 */
+export function ledger(state, year, code, f = {}) {
   const account = state.accounts.get(code), rows = [];
   let bal = 0;
   for (const e of entriesOf(state, year)) for (const l of e.cur.lines) {
     if (l.account !== code) continue;
     const others = [...new Set(e.cur.lines.filter((x) => x.side !== l.side).map((x) => x.account))];
     bal += l.side === 'D' ? l.amount : -l.amount;
+    if (!matchesEntry(e.cur, f) || !inRange(f, l.amount)) continue;
     rows.push({
       entry: e, line: l, debit: l.side === 'D' ? l.amount : 0, credit: l.side === 'C' ? l.amount : 0, balance: natural(account, bal),
       counter: isOpening(e) ? '前期繰越' : others.length === 1 ? accountName(state, others[0]) : '諸口',
@@ -447,9 +453,9 @@ export function journalCsv(state, entries) {
   }
   return toCsv(rows);
 }
-export function ledgerCsv(state, year, codes) {
+export function ledgerCsv(state, year, codes, f = {}) {
   const rows = [['科目コード', '勘定科目', '取引日', '仕訳番号', '相手科目', '摘要', '取引先', '税区分', '借方', '貸方', '残高']];
-  for (const c of codes) for (const r of ledger(state, year, c).rows) {
+  for (const c of codes) for (const r of ledger(state, year, c, f).rows) {
     rows.push([c, accountName(state, c), r.entry.cur.date, r.entry.id, r.counter, r.entry.cur.description, r.entry.cur.partner, TAX_CODES[r.line.tax].name, r.debit || '', r.credit || '', r.balance]);
   }
   return toCsv(rows);

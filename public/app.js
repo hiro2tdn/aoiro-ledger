@@ -335,42 +335,59 @@ pages.entry = (id) => {
   });
 };
 
+const checkbox = (q, n, label) => html`<label class="check"><input type="checkbox" name="${n}" value="1" ${new Safe(q.get(n) ? 'checked' : '')}>${label}</label>`;
+/** 仕訳帳と総勘定元帳に共通の検索条件 */
+const commonFilter = (q) => ({ from: q.get('from'), to: q.get('to'), min: parseAmount(q.get('min') ?? ''), max: parseAmount(q.get('max') ?? ''), partner: q.get('partner'), noPartner: !!q.get('nopartner') });
+const commonFields = (q) => html`<label class="f">取引日(から)<input type="date" name="from" value="${q.get('from')}"></label><label class="f">取引日(まで)<input type="date" name="to" value="${q.get('to')}"></label>
+    <label class="f">金額(以上)<input class="amt" name="min" inputmode="numeric" value="${q.get('min')}"></label><label class="f">金額(以下)<input class="amt" name="max" inputmode="numeric" value="${q.get('max')}"></label>
+    <label class="f">取引先<input name="partner" value="${q.get('partner')}"></label>`;
+/** フォームの検索条件をURLの形にする。金額が正しくなければ知らせて null を返す。 */
+function filterQuery(form) {
+  const d = [...new FormData(form)].filter(([, v]) => v);
+  if (d.some(([k, v]) => ['min', 'max'].includes(k) && Number.isNaN(parseAmount(v)))) { alertBox('金額は整数で入力してください'); return null; }
+  return String(new URLSearchParams(d));
+}
+
 pages.journal = (_, q) => {
   const f = {
-    year: q.get('all') ? null : year, from: q.get('from'), to: q.get('to'), min: parseAmount(q.get('min') ?? ''), max: parseAmount(q.get('max') ?? ''), partner: q.get('partner'), text: q.get('text'),
+    ...commonFilter(q), year: q.get('all') ? null : year, text: q.get('text'),
     account: q.get('account'), late: !!q.get('late'), revised: !!q.get('revised'), deleted: !!q.get('deleted'),
   };
-  const list = C.search(S, f), chk = (n, label) => html`<label class="check"><input type="checkbox" name="${n}" value="1" ${new Safe(q.get(n) ? 'checked' : '')}>${label}</label>`;
+  const list = C.search(S, f), chk = (n, label) => checkbox(q, n, label);
   main.innerHTML = html`<h1>仕訳帳</h1><form class="filter panel"><div class="row">
-    <label class="f">取引日(から)<input type="date" name="from" value="${f.from}"></label><label class="f">取引日(まで)<input type="date" name="to" value="${f.to}"></label>
-    <label class="f">金額(以上)<input class="amt" name="min" inputmode="numeric" value="${q.get('min')}"></label><label class="f">金額(以下)<input class="amt" name="max" inputmode="numeric" value="${q.get('max')}"></label>
-    <label class="f">取引先<input name="partner" value="${f.partner}"></label><label class="f">摘要<input name="text" value="${f.text}"></label>
+    ${commonFields(q)}<label class="f">摘要<input name="text" value="${f.text}"></label>
     <label class="f">勘定科目<select name="account"><option value="">すべて</option>${accountOpts(f.account)}</select></label></div>
-    <div class="row checks">${chk('all', '全年度')}${chk('deleted', '取消済みも表示')}${chk('late', '遅延入力のみ')}${chk('revised', '訂正・取消ありのみ')}<button class="primary">検索</button><a class="btn" href="#/journal">条件を消す</a></div>
+    <div class="row checks">${chk('all', '全年度')}${chk('deleted', '取消済みも表示')}${chk('late', '遅延入力のみ')}${chk('revised', '訂正・取消ありのみ')}${chk('nopartner', '取引先が空欄のみ')}<button class="primary">検索</button><a class="btn" href="#/journal">条件を消す</a></div>
     <p class="muted small">入力した条件すべてに一致する仕訳を表示します。「取引先」は摘要も検索します。</p></form>
     <div class="row between"><div>${caption()}<p>${list.length}件 / 合計 ${yen(list.filter((e) => !e.deleted).reduce((a, e) => a + C.totalOf(e.cur), 0))}円${f.deleted && '(取消分を除く)'}</p></div><button id="csv">CSV出力</button></div>${journalTable(list)}`.s;
   $('form').addEventListener('submit', (ev) => {
     ev.preventDefault();
-    const d = [...new FormData(ev.target)].filter(([, v]) => v);
-    if (d.some(([k, v]) => ['min', 'max'].includes(k) && Number.isNaN(parseAmount(v)))) return alertBox('金額は整数で入力してください');
-    location.hash = `#/journal?${new URLSearchParams(d)}`;
+    const query = filterQuery(ev.target);
+    if (query !== null) location.hash = `#/journal?${query}`;
   });
   $('#csv').addEventListener('click', () => download(`仕訳帳_${f.year ?? '全年度'}.csv`, C.journalCsv(S, list)));
 };
 
-pages.ledger = (arg) => {
+pages.ledger = (arg, q) => {
   const [code, y] = (arg ?? '').split('/');
   if (y && S.years.has(y) && Number(y) !== year) setYear(Number(y));
   const used = C.trialBalance(S, year).rows.map((r) => r.account.code), acc = S.accounts.has(code) ? code : used[0];
-  const show = code === 'all' ? used : acc ? [acc] : [];
-  main.innerHTML = html`<h1>総勘定元帳</h1><div class="row between"><label class="f no-print">勘定科目<select id="acc"><option value="all">使用中の全科目</option>${accountOpts(code === 'all' ? null : acc)}</select></label><button id="csv">CSV出力(${code === 'all' ? '全科目' : '表示中の科目'})</button></div>
-    ${show.length ? show.map((c) => { const L = C.ledger(S, year, c); return html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table class="broad">
+  const f = commonFilter(q), filtered = [...q.values()].some(Boolean), target = code === 'all' ? 'all' : acc;
+  const books = (code === 'all' ? used : acc ? [acc] : []).map((c) => [c, C.ledger(S, year, c, f)]).filter(([, L]) => !filtered || L.rows.length);
+  main.innerHTML = html`<h1>総勘定元帳</h1><form class="filter panel"><div class="row"><label class="f">勘定科目<select id="acc"><option value="all">使用中の全科目</option>${accountOpts(code === 'all' ? null : acc)}</select></label>
+    ${commonFields(q)}</div>
+    <div class="row checks">${checkbox(q, 'nopartner', '取引先が空欄のみ')}<button class="primary">検索</button><a class="btn" href="#/ledger/${target}">条件を消す</a></div>
+    <p class="muted small">入力した条件すべてに一致する行を表示します。金額は各行の借方・貸方と照合します。「取引先」は摘要も検索します。</p></form>
+    <div class="row between"><p>${filtered && `条件に一致した${books.reduce((n, [, L]) => n + L.rows.length, 0)}行だけを表示しています。残高は全取引から計算した金額です。`}</p><button id="csv">CSV出力(${code === 'all' ? '全科目' : '表示中の科目'})</button></div>
+    ${books.length ? books.map(([, L]) => html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table class="broad">
       <thead><tr><th>日付</th><th>仕訳番号</th><th>相手科目</th><th>摘要 / 取引先</th><th class="n">借方</th><th class="n">貸方</th><th class="n">残高</th></tr></thead><tbody>
       ${L.rows.map((r) => html`<tr><td class="nw">${r.entry.cur.date}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${r.entry.cur.description}${r.entry.cur.partner && html` <span class="muted">/ ${r.entry.cur.partner}</span>`} ${flags(r.entry)}</td><td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
-      <tr class="total"><td colspan="4">合計</td><td class="n">${yen(L.debit)}</td><td class="n">${yen(L.credit)}</td><td class="n">${yen(L.balance)}</td></tr></tbody></table></div>`; }) : html`<p class="muted">この年度の仕訳はまだありません。</p>`}`.s;
+      <tr class="total"><td colspan="4">${filtered ? '表示した行の合計' : '合計'}</td><td class="n">${yen(L.debit)}</td><td class="n">${yen(L.credit)}</td><td class="n">${!filtered && yen(L.balance)}</td></tr></tbody></table></div>`) : html`<p class="muted">${filtered ? '該当する行はありません。' : 'この年度の仕訳はまだありません。'}</p>`}`.s;
   if (code === 'all') $('#acc').value = 'all';
-  $('#acc').addEventListener('change', (ev) => { location.hash = `#/ledger/${ev.target.value}`; });
-  $('#csv').addEventListener('click', () => download(`総勘定元帳_${year}_${code === 'all' ? '全科目' : C.accountName(S, acc)}.csv`, C.ledgerCsv(S, year, show)));
+  const go = () => { const query = filterQuery($('form.filter')); if (query !== null) location.hash = `#/ledger/${$('#acc').value}${query && `?${query}`}`; };
+  $('form.filter').addEventListener('submit', (ev) => { ev.preventDefault(); go(); });
+  $('#acc').addEventListener('change', go);
+  $('#csv').addEventListener('click', () => download(`総勘定元帳_${year}_${code === 'all' ? '全科目' : C.accountName(S, acc)}.csv`, C.ledgerCsv(S, year, books.map(([c]) => c), f)));
 };
 
 pages.trial = () => {

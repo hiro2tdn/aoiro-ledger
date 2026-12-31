@@ -72,6 +72,8 @@ test('検索: 範囲・全角半角・AND', () => {
   assert.equal(ids({ min: 5000, max: 5000 }), '2');
   assert.equal(ids({ min: 1000 }), '12');
   assert.equal(ids({ from: '2027-02-01', partner: 'ABC' }), '3');
+  assert.equal(ids({ noPartner: true }), '3');
+  assert.equal(ids({ noPartner: true, from: '2027-02-07' }), '');
   assert.equal(ids({ account: '401', max: 1200 }), '12'); // 2は仮受消費税500円の行が一致
 });
 
@@ -173,6 +175,22 @@ test('元帳: 相手科目・残高、科目名変更後も履歴は当時の名
   assert.equal(C.accountName(b.s, '104'), '事業用口座');
   assert.equal(C.accountNameAt(b.s, '104', seq), '普通預金');
   assert.throws(() => b.do({ kind: 'account', key: '211', op: 'update', data: { ...b.s.accounts.get('211'), active: false } }), /停止できません/);
+});
+
+test('元帳の検索: 日付・金額・取引先・空欄で絞り込み、残高は全行から計算', () => {
+  const b = new Book();
+  b.add('2027-01-05', sale(1000), { partner: 'ABC' });
+  b.add('2027-02-05', sale(5000), { partner: 'XYZ' });
+  b.add('2027-02-06', [['D', '515', 500], ['C', '104', 500]], { partner: '', description: '通信' });
+  const rows = (f) => C.ledger(b.s, 2027, '104', f).rows.map((r) => r.entry.id.slice(-1)).join('');
+  assert.equal(rows(), '123');
+  assert.equal(rows({ from: '2027-02-01', to: '2027-02-05' }), '2');
+  assert.equal(rows({ min: 500, max: 1100 }), '13');
+  assert.equal(rows({ partner: 'abc' }), '1');
+  assert.equal(rows({ partner: 'abc', min: 5000 }), '');
+  const L = C.ledger(b.s, 2027, '104', { noPartner: true });
+  assert.deepEqual([L.rows.length, L.rows[0].balance, L.debit, L.credit], [1, 6100, 0, 500]);
+  assert.equal(C.ledgerCsv(b.s, 2027, ['104'], { noPartner: true }).trim().split('\n').length, 2);
 });
 
 test('減価償却の計算欄', () => {
