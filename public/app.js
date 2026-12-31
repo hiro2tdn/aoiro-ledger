@@ -594,14 +594,14 @@ function markdown(src) {
     else if ((m = l.match(/^(#{1,3}) (.*)/))) { out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; }
     else if (l.startsWith('|')) { const t = block(/^\|/).filter((x) => !/^\|[\s|:-]+$/.test(x)).map((x) => x.slice(1, -1).split('|').map((c) => inline(c.trim()))); out.push(`<div class="scroll"><table><thead><tr>${t[0].map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${t.slice(1).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`); }
     else if (/^- /.test(l)) out.push(`<ul>${block(/^- /).map((x) => `<li>${inline(x.slice(2))}</li>`).join('')}</ul>`);
-    else if (/^\d+\. /.test(l)) out.push(`<ol>${block(/^\d+\. /).map((x) => `<li>${inline(x.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>`);
+    else if (/^\d+\. /.test(l)) out.push(`<ol start="${parseInt(l, 10)}">${block(/^\d+\. /).map((x) => `<li>${inline(x.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>`);
     else if (!l.trim()) i++;
     else out.push(`<p>${inline(block(/^(?!#{1,3} |\||- |\d+\. |```)\s*\S/).join('\n')).replace(/\n/g, '<br>')}</p>`);
   }
   return out.join('');
 }
 pages.docs = async (name) => {
-  if (!DOCS[name]) { main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類のひな形です。〔 〕の部分を自分の内容に書き換えて保管してください。</p><ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s; return; }
+  if (!DOCS[name]) { main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類のひな形です。〔 〕の部分を自分の内容に書き換え、記入した版をPCやNASなどに保管してください。</p><ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s; return; }
   const res = await fetch(`/docs/${name}.md`);
   main.innerHTML = `<p class="no-print"><a href="#/docs">書類の一覧</a></p><article class="doc">${res.ok ? markdown(await res.text()) : '読み込めませんでした。'}</article>`;
 };
