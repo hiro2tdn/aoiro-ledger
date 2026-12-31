@@ -37,8 +37,8 @@ a:hover { text-decoration-color: currentColor; }
 .row + p, .row + .note, form + p, table + dl, table + p, .scroll + dl, .scroll + p { margin-top: 14px; }
 .sum + p { margin: 12px 0 0; }
 .row.between { justify-content: space-between; }
-main > .row.between { margin-bottom: 12px; }
-main > .row.between p { margin: 0; }
+main > .row.between, #result > .row.between { margin-bottom: 12px; }
+main > .row.between p, #result > .row.between p { margin: 0; }
 main > .row.head { margin-bottom: 20px; }
 .row.head { align-items: center; }
 .row.head h1 { margin: 0; }
