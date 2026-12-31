@@ -1,5 +1,5 @@
 import * as C from './shared/core.js';
-import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, SCHEMES, TAX_CODES, DEFAULT_SCHEME } from './shared/master.js';
+import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, SCHEMES, TAX_CODES, defaultScheme } from './shared/master.js';
 
 /* ---------- テンプレート(差込み値は必ずエスケープする) ---------- */
 class Safe { constructor(s) { this.s = s; } }
@@ -130,16 +130,18 @@ function journalTable(entries) {
 const pages = {};
 
 pages.setup = () => {
-  const y = Math.max(2027, Number(today().slice(0, 4))); // 2027年分から使用する
+  const y = 2026; // 2026年分から使用する
   main.innerHTML = html`<h1>初期設定</h1>
   <p>最初に記帳する年度と事業者名を登録します。勘定科目は初期セットが用意され、後から追加・名称変更できます。</p>
   <form class="panel"><div class="row">
     <label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60"></label>
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
-    <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(DEFAULT_SCHEME)}</select></label></div>
+    <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
   ${!practice && html`<h2>先に試したいとき</h2><p>練習モードなら、本番の帳簿に何も残さずに試せます。</p><p><button data-practice="start">練習モードを始める</button></p>`}`.s;
-  onSubmit($('form'), async (d) => {
+  const f = $('form');
+  f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
+  onSubmit(f, async (d) => {
     const ops = [{ kind: 'settings', op: 'create', data: { businessName: d.businessName } }, { kind: 'year', op: 'create', key: d.year, data: { scheme: d.scheme } },
       ...ACCOUNTS.map((a) => ({ kind: 'account', op: 'create', key: a.code, data: a }))];
     if (await commit(ops, '帳簿を作成しました')) { await load(); location.hash = '#/years'; }
@@ -415,7 +417,7 @@ pages.years = () => {
       <label class="f">基準期間(${y - 2}年)の課税売上高<input class="amt" name="baseSales" inputmode="numeric" placeholder="${ys.includes(y - 2) ? '帳簿から集計' : '未入力'}" value="${yen(v.baseSales)}"></label><button>設定を保存</button></div></form>
       <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>` : st === 'stale' ? html`<button class="primary" data-carry="${y}">最新の${y - 1}年期末残高に訂正</button>` : st === 'na' && !o ? html`<button data-open="${y}">開始残高を入力</button>` : ''}</p></section>`;
   })}
-  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(DEFAULT_SCHEME)}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
+  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
   <p class="muted small">繰越後に前年の仕訳を訂正した場合は「前年期末と不一致」と表示されます。訂正を実行すると、開始残高の仕訳に履歴が残ります。経理方式は税抜経理です。</p>
   <h2>事業者名</h2><form id="biz" class="panel"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
   const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してから繰越すことを推奨します。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });

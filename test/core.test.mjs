@@ -92,7 +92,7 @@ test('消費税: 端数処理と特例の要件', () => {
   const t = C.taxSummary(b.s, 2027);
   assert.equal(t.r10.base, 1501000);
   assert.equal(t.national, 117078); // 1,501,000 × 7.8%
-  assert.deepEqual(t.schemes.map((s) => [s.nationalDue, s.localDue]), [[35100, 9900], [58500, 16500]]);
+  assert.deepEqual(t.schemes.map((s) => [s.nationalDue, s.localDue]), [[23400, 6600], [35100, 9900], [58500, 16500]]);
   assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /未入力/);
   b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '3wari', baseSales: 10_000_000 } });
   assert.deepEqual(C.schemeCheck(b.s, 2027).warnings, []);
@@ -100,6 +100,16 @@ test('消費税: 端数処理と特例の要件', () => {
   assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /超える/);
   b.do({ kind: 'year', key: '2029', op: 'create', data: { scheme: '3wari', baseSales: 0 } });
   assert.match(C.schemeCheck(b.s, 2029).warnings.join(), /適用できません/);
+});
+
+test('2割特例: 2026年分まで選べる', () => {
+  const b = new Book(2026, '2wari');
+  b.add('2026-05-01', sale(1_000_000));
+  b.do({ kind: 'year', key: '2026', op: 'update', data: { scheme: '2wari', baseSales: 10_000_000 } });
+  assert.deepEqual(C.schemeCheck(b.s, 2026).warnings, []);
+  assert.equal(C.taxSummary(b.s, 2026).selected.total, 20000);
+  b.do({ kind: 'year', key: '2027', op: 'create', data: { scheme: '2wari', baseSales: 0 } });
+  assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /適用できません/);
 });
 
 test('基準期間: 免税期間の売上は受取全額、課税期間は税抜で判定する', () => {
