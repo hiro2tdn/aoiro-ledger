@@ -55,7 +55,7 @@ async function load() {
     const saved = localStorage.getItem('year'), now = today().slice(0, 4);
     year = Number(years.includes(saved) ? saved : years.includes(now) ? now : years.at(-1)) || null;
   }
-  $('#year').innerHTML = years.map((y) => `<option${Number(y) === year ? ' selected' : ''}>${y}</option>`).join('');
+  $('#year').innerHTML = years.map((y) => `<option value="${y}"${Number(y) === year ? ' selected' : ''}>${y}年度</option>`).join('');
 }
 /** 操作をまとめて登録する。成功時は登録された行、失敗時は null。 */
 async function commit(ops, message) {
@@ -755,7 +755,11 @@ function route() {
   $('#who').textContent = ME.email;
   $('.brand').href = admin ? '#/users' : '#/';
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
-  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}${ME.admin && html`<a class="switch" href="#/${admin ? '' : mismatch || attention ? 'backup' : 'users'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`}`.s;
+  // 切り替えても位置が動かないよう、内容の変わるメニューや会計年度より上に置く
+  $('#switch').hidden = !ME.admin;
+  $('#switch').href = admin ? '#/' : mismatch || attention ? '#/backup' : '#/users';
+  $('#switch').innerHTML = html`${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}`.s;
+  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   (ready || admin ? (Object.hasOwn(pages, name) && name !== 'setup' && !denied ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
