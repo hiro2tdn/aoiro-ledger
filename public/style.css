@@ -18,6 +18,10 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #nav a:hover { background: var(--cover-deep); }
 #nav a[aria-current] { background: var(--paper); color: var(--blue); font-weight: 700; }
 #nav .group { display: block; margin: 14px 12px 2px; font-size: 13px; color: #a9c1ec; }
+#nav .switch { margin: 18px 14px 0 0; padding-inline: 8px; border: 1px solid #5f83c4; border-radius: 6px; font-size: 14px; }
+#top .badge { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 1.6; white-space: nowrap; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
+#nav .who { display: block; margin: 12px 14px 0 10px; font-size: 12px; color: #a9c1ec; overflow-wrap: anywhere; }
+#top.admin .year { display: none; } /* 管理者用の画面は年度によらない */
 
 /* 紙面 */
 main { padding: 32px 40px 72px; max-width: 1240px; width: 100%; outline: none; }
@@ -110,6 +114,8 @@ table.narrow { width: auto; min-width: 420px; }
 .note { padding: 12px 16px; border-radius: 8px; background: var(--blue-soft); margin: 0 0 14px; }
 .note.warn { background: var(--warn-soft); color: var(--warn); }
 .note.bad { background: var(--bad-soft); color: var(--bad); }
+.state.ok { color: var(--ok); }
+.state.bad { color: var(--bad); font-weight: 700; }
 .note.ok { background: var(--ok-soft); color: var(--ok); }
 .note ul { margin: 0; padding-left: 1.3em; }
 .pre { white-space: pre-line; }
@@ -163,6 +169,8 @@ dialog .row { justify-content: flex-end; margin-top: 20px; }
 .doc table { margin-bottom: 14px; }
 
 /* 初期設定(メニューなし) */
+details { margin-top: 36px; }
+summary { cursor: pointer; color: var(--muted); margin-bottom: 10px; }
 body:has(#top[hidden]) { display: block; }
 
 @media screen {
@@ -185,6 +193,8 @@ body:has(#top[hidden]) { display: block; }
   #top.open #nav { display: grid; }
   #nav a { padding: 9px 10px; border-radius: 6px; }
   #nav .group { grid-column: 1 / -1; margin: 8px 10px 0; }
+  #nav .who { grid-column: 1 / -1; margin: 6px 10px 0; }
+  #nav .switch { grid-column: 1 / -1; margin: 10px 0 0; text-align: center; }
   main { padding: 22px 16px 72px; }
   body:has(#top[hidden]) main { padding: 24px 18px; }
   h1 { font-size: 23px; }

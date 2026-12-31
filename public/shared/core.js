@@ -345,6 +345,7 @@ export function taxSummary(state, year) {
     return { gross: net + tax, net, tax, base, national: Math.floor(base * num / den) };
   };
   const r10 = rate('s10', 78, 1000), r8 = rate('s8', 624, 10000);
+  const { scheme } = state.years.get(String(year));
   const national = r10.national + r8.national, booked = r10.tax + r8.tax;
   // 国税・地方税とも100円未満切捨て
   const calc = (key) => {
@@ -356,7 +357,7 @@ export function taxSummary(state, year) {
     detail: t, r10, r8, national, booked, purchaseTax: t.p10.tax + t.p8.tax,
     // 基準期間の判定に使う課税売上高。免税期間の売上は税抜きにしない(消費税法基本通達1-4-5)
     judgeSales: r10.net + r8.net + t.s_export.net + t.exempt_period.net,
-    schemes: ['2wari', '3wari', 'kani50'].map(calc), selected: calc(state.years.get(String(year)).scheme),
+    schemes: ['2wari', '3wari', scheme.startsWith('kani') ? scheme : 'kani50'].map(calc), selected: calc(scheme),
   };
 }
 
@@ -367,7 +368,7 @@ export function schemeCheck(state, year) {
   const warnings = [];
   if (year < s.from || year > s.to) warnings.push(`${s.name}は${year}年分には適用できません。`);
   const limit = s.baseLimit && `${yen(s.baseLimit / 10000)}万円`;
-  if (limit && amount === null) warnings.push(`${base}年(基準期間)の課税売上高が未入力です。${s.name}を適用できるのは${limit}以下の場合だけです。「年度」画面で入力してください。`);
+  if (limit && amount === null) warnings.push(`${base}年(基準期間)の課税売上高が未入力です。${s.name}を適用できるのは${limit}以下の場合だけです。「年度と繰越」画面で入力してください。`);
   else if (limit && amount > s.baseLimit) warnings.push(`${base}年(基準期間)の課税売上高 ${yen(amount)}円 が${limit}を超えるため、${s.name}は適用できません。`);
   return { base, amount, manual: y.baseSales !== null, warnings };
 }

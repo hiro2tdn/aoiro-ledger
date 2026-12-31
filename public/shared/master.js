@@ -81,7 +81,13 @@ export const TAX_CODES = {
 export const SCHEMES = {
   '2wari': { name: '2割特例', deduct: 80, from: 2023, to: 2026, baseLimit: 10_000_000 },
   '3wari': { name: '3割特例', deduct: 70, from: 2027, to: 2028, baseLimit: 10_000_000 },
-  kani50: { name: '簡易課税(みなし仕入率50%)', deduct: 50, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  // みなし仕入率は事業の種類で決まる
+  kani90: { name: '簡易課税(第1種 卸売業・みなし仕入率90%)', deduct: 90, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  kani80: { name: '簡易課税(第2種 小売業など・みなし仕入率80%)', deduct: 80, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  kani70: { name: '簡易課税(第3種 製造業・建設業など・みなし仕入率70%)', deduct: 70, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  kani60: { name: '簡易課税(第4種 飲食店業など・みなし仕入率60%)', deduct: 60, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  kani50: { name: '簡易課税(第5種 サービス業など・みなし仕入率50%)', deduct: 50, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  kani40: { name: '簡易課税(第6種 不動産業・みなし仕入率40%)', deduct: 40, from: 1989, to: 9999, baseLimit: 50_000_000 },
   exempt: { name: '免税事業者', deduct: 100, from: 0, to: 9999 },
 };
 export const defaultScheme = (y) => (y <= 2026 ? '2wari' : 'kani50');

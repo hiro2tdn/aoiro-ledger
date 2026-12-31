@@ -1,33 +1,19 @@
-import { applyRow, buildState, checkBackup, jstNow, LOG_COLS, makeBackup, prepareOp } from '../public/shared/core.js';
+import { applyRow, buildState, checkBackup, jstNow, makeBackup, prepareOp } from '../public/shared/core.js';
 import { authenticate } from './auth.js';
-import { runBackup, readStatus } from './backup.js';
+import { backupAll, runBackup, readStatus } from './backup.js';
+import { ADMIN_LEDGER, allRows, insertRows, listLedgers, loadLatest, saveLedger } from './ledgers.js';
 import files from './static.gen.js'; // scripts/build-static.mjs が生成
 
-const COLS = LOG_COLS.join(', ');
 const SECURITY = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
 };
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
 const MAX_BODY = 1_000_000, MAX_IMPORT = 20_000_000;
-const insertRows = (db, rows) => db.prepare(`INSERT INTO log (${COLS}) SELECT ${LOG_COLS.map((c) => `value ->> '$.${c}'`).join(', ')} FROM json_each(?1)`).bind(JSON.stringify(rows));
-
-export async function allRows(db) {
-  return (await db.prepare(`SELECT ${COLS} FROM log ORDER BY seq`).all()).results;
-}
-
-/** 検証に必要な最新行だけを読む: マスタ全件と、操作対象年度の仕訳 */
-async function loadLatest(db, years) {
-  const latest = `SELECT ${COLS} FROM log a WHERE NOT EXISTS (SELECT 1 FROM log b WHERE b.kind = a.kind AND b.key = a.key AND b.rev = a.rev + 1)`;
-  const stmts = [db.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM log'), db.prepare(`${latest} AND a.kind <> 'entry'`)];
-  for (const y of years) stmts.push(db.prepare(`${latest} AND a.kind = 'entry' AND a.key >= ?1 AND a.key < ?2`).bind(`${y}-`, `${y}.`));
-  const [head, ...rest] = await db.batch(stmts);
-  return { head: head.results[0].seq, rows: rest.flatMap((r) => r.results) };
-}
 
 const STALE = '別の画面でデータが更新されています。最新の内容を読み込みました。確認してもう一度実行してください。';
 
-async function commit(request, env, actor) {
+async function commit(request, env, { actor, ledger }) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '形式が不正です' }, 415);
   const raw = await request.text();
   if (raw.length > MAX_BODY) return json({ error: 'データが大きすぎます' }, 413);
@@ -41,7 +27,7 @@ async function commit(request, env, actor) {
     const y = String(o.op === 'create' ? o.data?.year : o.key).slice(0, 4);
     if (/^\d{4}$/.test(y)) years.add(y);
   }
-  const { head, rows } = await loadLatest(env.DB, years);
+  const { head, rows } = await loadLatest(env.DB, ledger, years);
   if (body.baseSeq !== head) return json({ error: STALE, stale: true }, 409);
 
   const state = buildState(rows), at = jstNow(), out = [];
@@ -54,7 +40,7 @@ async function commit(request, env, actor) {
   }
   try {
     // 1文で挿入するため全件成功か全件失敗のどちらかになる。seq は主キーなので同時書込みは必ず一方が失敗する。
-    await insertRows(env.DB, out).run();
+    await insertRows(env.DB, ledger, out).run();
   } catch (e) {
     if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: STALE, stale: true }, 409);
     throw e;
@@ -63,7 +49,7 @@ async function commit(request, env, actor) {
 }
 
 /** 書き出したファイルを、登録日時や履歴を保ったまま空の帳簿に取り込む。 */
-async function importLog(request, env) {
+async function importLog(request, env, { ledger }) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '形式が不正です' }, 415);
   const raw = await request.text();
   if (raw.length > MAX_IMPORT) return json({ error: 'データが大きすぎます' }, 413);
@@ -83,7 +69,7 @@ async function importLog(request, env) {
     chunks.at(-1).push(r);
     size += n;
   }
-  try { await env.DB.batch(chunks.map((c) => insertRows(env.DB, c))); } catch (e) {
+  try { await env.DB.batch(chunks.map((c) => insertRows(env.DB, ledger, c))); } catch (e) {
     // seq は1から始まるため、1件でも登録があれば必ず重複して全体が失敗する
     if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: '帳簿にデータがあるため取り込めません。取り込めるのは空の帳簿だけです。' }, 409);
     throw e;
@@ -91,28 +77,49 @@ async function importLog(request, env) {
   return json({ count: rows.length });
 }
 
+const exists = async (env, id) => id === ADMIN_LEDGER || (await listLedgers(env.DB)).some((l) => l.id === id);
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const who = await authenticate(request, env);
   if (!who.ok) return json({ error: who.error }, 403);
-  const route = `${request.method} ${url.pathname}`;
+  const route = `${request.method} ${url.pathname}`, adminEmail = env.ALLOWED_EMAIL?.trim().toLowerCase() ?? who.actor;
 
   if (route === 'GET /api/backup') {
-    const now = jstNow(), rows = await allRows(env.DB);
-    return json(await makeBackup(rows, now), 200, { 'content-disposition': `attachment; filename="ledger-${now.slice(0, 10)}.json"` });
+    const now = jstNow(), id = Number(url.searchParams.get('ledger') ?? who.ledger ?? ADMIN_LEDGER);
+    // 利用者は管理者も含めて自分の帳簿だけ。すべての帳簿を取得できるのは保存用のトークンだけ
+    if (who.service ? !await exists(env, id) : id !== who.ledger) return json({ error: '取得できない帳簿です' }, 403);
+    return json(await makeBackup(await allRows(env.DB, id), now), 200, { 'content-disposition': `attachment; filename="ledger-${now.slice(0, 10)}.json"` });
   }
-  if (who.service) return json({ error: 'サービストークンではバックアップの取得だけができます' }, 403);
+  if (who.service) {
+    // 番号だけを返す。何も登録していない帳簿は保存の対象にしない
+    if (route === 'GET /api/ledgers') return json({ ledgers: (await listLedgers(env.DB, adminEmail)).filter((l) => l.count).map((l) => l.id) });
+    return json({ error: 'サービストークンではバックアップの取得だけができます' }, 403);
+  }
   if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: '送信元が不正です' }, 403);
 
   if (route === 'GET /api/log') {
-    const backup = await readStatus(env); // 控えより古いログを返さないよう先に読む
-    return json({ rows: await allRows(env.DB), backup });
+    const backup = await readStatus(env, who.ledger); // 控えより古いログを返さないよう先に読む
+    return json({ rows: await allRows(env.DB, who.ledger), backup, user: { email: who.actor, ledger: who.ledger, admin: who.admin } });
   }
-  if (route === 'POST /api/commit') return commit(request, env, who.actor);
-  if (route === 'POST /api/import') return importLog(request, env);
-  if (route === 'POST /api/backup') {
-    const body = await request.json().catch(() => null), reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
-    return json({ backup: await runBackup(env, () => allRows(env.DB), reason) });
+  if (route === 'POST /api/commit') return commit(request, env, who);
+  if (route === 'POST /api/import') return importLog(request, env, who);
+  if (['GET /api/ledgers', 'POST /api/ledgers', 'POST /api/backup'].includes(route)) {
+    if (!who.admin) return json({ error: '管理者だけができる操作です' }, 403);
+    if (route !== 'GET /api/ledgers') {
+      const body = await request.json().catch(() => null);
+      if (route === 'POST /api/ledgers') {
+        const error = await saveLedger(env.DB, body, adminEmail);
+        if (error) return json({ error }, 422);
+      } else {
+        const id = body?.ledger ?? who.ledger, reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+        if (!await exists(env, id)) return json({ error: '帳簿が見つかりません' }, 404);
+        return json({ backup: await runBackup(env, id, reason) });
+      }
+    }
+    // 帳簿の内容は返さない
+    const list = await listLedgers(env.DB, adminEmail);
+    return json({ ledgers: await Promise.all(list.map(async (l) => ({ ...l, backup: await readStatus(env, l.id) }))) });
   }
   if (url.pathname.startsWith('/api/')) return json({ error: '見つかりません' }, 404);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: '許可されていない操作です' }, 405);
@@ -134,8 +141,6 @@ export default {
   },
   async scheduled(_event, env) {
     // 失敗時は例外のまま終わらせ、Cronの実行履歴に失敗として残す
-    const s = await runBackup(env, () => allRows(env.DB));
-    if (s.mismatch) throw new Error(`操作ログが控えと一致しません(控え: ${s.mismatch.key})`);
-    console.log(JSON.stringify({ message: 'backup checked', seq: s.seq, key: s.key }));
+    await backupAll(env);
   },
 };

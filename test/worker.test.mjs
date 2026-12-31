@@ -49,6 +49,75 @@ test('認証: 本人以外は静的ファイルも含めて拒否する', async 
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
 });
 
+test('利用者ごとの帳簿: 自分の帳簿だけを読み書きでき、管理者の操作はできない', async () => {
+  const boss = await token({ email: 'me@example.com' }), a = await token({ email: 'a@example.com' }), b = await token({ email: 'b@example.com' }), svc = await token({ common_name: 'nas.access' });
+  const users = (body, jwt = boss) => call('/api/ledgers', { jwt, body });
+  assert.equal((await call('/api/log', { jwt: a })).status, 403); // 登録前
+  assert.equal((await users({ email: ' A@Example.com ' })).status, 200);
+  const added = await users({ email: 'b@example.com' });
+  assert.deepEqual(added.json.ledgers.map((l) => [l.id, l.email, l.count]), [[1, 'me@example.com', 0], [2, 'a@example.com', 0], [3, 'b@example.com', 0]]);
+  for (const bad of [{ email: 'a@example.com' }, { email: 'me@example.com' }, { email: 'x' }, {}, { id: 1, active: false }, { id: 99, active: false }, { id: 3, email: 'a@example.com' }]) assert.equal((await users(bad)).status, 422, JSON.stringify(bad));
+
+  // 同じ番号・同じ年度でも、互いに影響しない
+  const commit = (jwt, baseSeq, ops) => call('/api/commit', { jwt, body: { baseSeq, ops } });
+  const initA = await commit(a, 0, setupOps(2027)), n = initA.json.rows.length;
+  assert.equal(initA.status, 200, initA.text);
+  assert.equal((await commit(b, 0, setupOps(2027))).status, 200);
+  assert.equal((await commit(a, n, [sale(111)])).json.rows[0].key, '2027-0001');
+  assert.equal((await commit(b, n, [sale(222)])).json.rows[0].key, '2027-0001');
+  assert.equal((await commit(a, n + 1, [{ kind: 'entry', op: 'delete', key: '2027-0001', reason: '重複' }])).status, 200);
+  const log = async (jwt) => (await call('/api/log', { jwt })).json, la = await log(a), lb = await log(b);
+  assert.deepEqual([la.rows.length, lb.rows.length, (await log(boss)).rows.length], [n + 2, n + 1, 0]);
+  assert.ok(la.rows.every((r) => r.actor === 'a@example.com') && lb.rows.every((r) => r.actor === 'b@example.com'));
+  assert.deepEqual([la.user, (await log(boss)).user.admin], [{ email: 'a@example.com', ledger: 2, admin: false }, true]);
+
+  // ほかの帳簿と管理者の操作は、番号を指定しても拒否する。管理者も画面用のAPIではほかの帳簿を取得できない
+  assert.deepEqual((await call('/api/backup', { jwt: a })).json.rows, la.rows);
+  for (const [jwt, path] of [[a, '/api/backup?ledger=1'], [a, '/api/backup?ledger=3'], [a, '/api/ledgers'], [boss, '/api/backup?ledger=2'], [svc, '/api/backup?ledger=99'], [svc, '/api/backup?ledger=2.5']]) assert.equal((await call(path, { jwt })).status, 403, path);
+  for (const [path, body] of [['/api/ledgers', { email: 'c@example.com' }], ['/api/ledgers', { id: 3, active: false }], ['/api/backup', { ledger: 2 }], ['/api/backup', { ledger: 3, reason: 'x' }]]) {
+    assert.equal((await call(path, { jwt: a, body })).status, 403, path);
+    assert.equal((await call(path, { jwt: svc, body })).status, 403, path);
+  }
+  assert.ok(!(await call('/api/ledgers', { jwt: boss })).text.includes('O\'Reilly'));
+
+  // 保存用のトークンは全帳簿を取得できる。Cronは帳簿ごとに保存する
+  assert.equal((await call('/api/ledgers', { jwt: svc })).text, '{"ledgers":[2,3]}'); // pull-backup.sh の読み取りと一致
+  assert.deepEqual((await call('/api/backup?ledger=3', { jwt: svc })).json.rows, lb.rows);
+  assert.equal((await fetch(`${URL_}/__scheduled?cron=15+18+*+*+*`)).status, 200);
+  const [, s2, s3] = (await call('/api/ledgers', { jwt: boss })).json.ledgers.map((l) => l.backup);
+  assert.deepEqual([s2.seq, s3.seq], [n + 2, n + 1]);
+  assert.match(s2.key, /^ledgers\/2\/backups\//);
+  assert.equal((await log(b)).backup.key, s3.key);
+  assert.equal((await call('/api/backup', { jwt: boss, body: { ledger: 2, reason: 'ブラウザの控えだけの不一致' } })).json.backup.resets.length, 1);
+  assert.equal((await log(b)).backup.resets.length, 0);
+
+  // 取り込みは、ほかの帳簿にデータがあっても自分の帳簿が空ならできる
+  await users({ email: 'c@example.com' });
+  const c = await token({ email: 'c@example.com' });
+  assert.equal((await call('/api/import', { jwt: a, body: await makeBackup(lb.rows, 'x') })).status, 409);
+  assert.equal((await call('/api/import', { jwt: c, body: await makeBackup(lb.rows, 'x') })).status, 200);
+  assert.deepEqual((await log(c)).rows, lb.rows);
+
+  // 停止・アドレスの変更
+  await users({ id: 3, active: false });
+  assert.equal((await call('/api/log', { jwt: b })).status, 403);
+  await users({ id: 3, active: true });
+  await users({ id: 3, email: 'b2@example.com' });
+  assert.equal((await call('/api/log', { jwt: b })).status, 403);
+  assert.deepEqual((await log(await token({ email: 'b2@example.com' }))).rows, lb.rows);
+
+  // 正本の変更・削除はできず、SQLでの復元は番号を指定した帳簿だけに入る
+  const sql = (...x) => wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, ...x]);
+  assert.throws(() => sql('--command', 'DELETE FROM log WHERE ledger = 2'), (e) => /append-only/.test(e.stdout + e.stderr));
+  assert.throws(() => sql('--command', "UPDATE log SET reason = 'x' WHERE ledger = 2"), (e) => /append-only/.test(e.stdout + e.stderr));
+  await users({ email: 'd@example.com' });
+  const file = join(dir, 'u.json'), out = join(dir, 'u.sql');
+  writeFileSync(file, JSON.stringify(await makeBackup(la.rows, 'x')));
+  execFileSync('node', ['scripts/restore.mjs', file, out, '5']);
+  sql('--file', out);
+  assert.deepEqual((await log(await token({ email: 'd@example.com' }))).rows, la.rows);
+});
+
 test('登録・競合・検証・バックアップ・復元', async () => {
   const jwt = await token({ email: 'me@example.com' }), svc = await token({ common_name: 'nas.access' });
   const commit = (baseSeq, ops, o = {}) => call('/api/commit', { jwt, body: { baseSeq, ops }, ...o });
@@ -69,7 +138,7 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   assert.equal(upd.status, 200, upd.text);
   const log = (await call('/api/log', { jwt })).json;
   assert.equal(log.rows.length, n + 4);
-  assert.equal(log.backup, null);
+  assert.equal(log.backup.seq, 0);
 
   // サービストークンはバックアップの取得だけ
   assert.equal((await call('/api/log', { jwt: svc })).status, 403);
@@ -98,7 +167,7 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   assert.deepEqual([(await backup()).mismatch, (await backup()).hash], [null, good.hash]);
   kv('put', 'status.json', JSON.stringify(legacy));
   // トリガーを外した直接の書き換えを検出し、理由を付けて解除するまで警告を残す
-  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', "DROP TRIGGER log_no_update; UPDATE log SET at = '2020-01-01T00:00:00+09:00' WHERE seq = 1"]);
+  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', "DROP TRIGGER log_no_update; UPDATE log SET at = '2020-01-01T00:00:00+09:00' WHERE ledger = 1 AND seq = 1"]);
   const bad1 = await backup();
   assert.deepEqual([bad1.mismatch.seq, bad1.mismatch.hash, bad1.mismatch.key], [good.seq, good.hash, good.key]);
   assert.notEqual(bad1.key, good.key);
@@ -113,7 +182,7 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   assert.equal((await imp(bk.json)).status, 409);
   assert.equal((await imp({ ...bk.json, hash: 'x' })).status, 422);
   assert.equal((await imp(bk.json, { jwt: svc })).status, 403);
-  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', 'DROP TRIGGER log_no_delete; DELETE FROM log']);
+  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', 'DROP TRIGGER log_no_delete; DELETE FROM log WHERE ledger = 1']);
   // 分割されても順序と内容が保たれる
   const many = structuredClone(bk.json.rows), last = many.find((r) => r.kind === 'entry');
   for (let i = 0; i < 2500; i++) many.push({ ...last, seq: many.length + 1, key: `2027-${1000 + i}` });
@@ -131,8 +200,19 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   wr(['d1', 'migrations', 'apply', ...at]);
   wr(['d1', 'execute', ...at, '--file', sql]);
   const got = JSON.parse(wr(['d1', 'execute', ...at, '--json', '--command', 'SELECT * FROM log ORDER BY seq']))[0].results;
-  assert.deepEqual(got, bk.json.rows);
+  assert.deepEqual(got, bk.json.rows.map((r) => ({ ledger: 1, ...r })));
   // 正本の変更・削除と、データがある場所への再復元はできない
   for (const c of ["UPDATE log SET reason = 'x' WHERE seq = 1", 'DELETE FROM log WHERE seq = 1']) assert.throws(() => wr(['d1', 'execute', ...at, '--command', c]), (e) => /append-only/.test(e.stdout + e.stderr));
   assert.throws(() => wr(['d1', 'execute', ...at, '--file', sql]));
+});
+
+test('テーブルの作り直し: これまでの操作ログを、帳簿1としてそのまま引き継ぐ', () => {
+  const at = ['DB', '--local', '--persist-to', join(dir, 'migrate')], run = (...x) => wr(['d1', 'execute', ...at, ...x]);
+  run('--file', 'migrations/0001_init.sql');
+  run('--command', `INSERT INTO log VALUES (1, 't1', 'me', 'settings', 'main', 1, 'create', '', '{"businessName":"見本"}'), (2, 't2', 'me', 'settings', 'main', 2, 'update', 'O''Reilly', '{}')`);
+  const rows = () => JSON.parse(run('--json', '--command', 'SELECT * FROM log ORDER BY seq'))[0].results, before = rows();
+  run('--file', 'migrations/0002_ledgers.sql');
+  assert.equal(before.length, 2);
+  assert.deepEqual(rows(), before.map((r) => ({ ledger: 1, ...r })));
+  assert.throws(() => run('--command', 'DELETE FROM log'), (e) => /append-only/.test(e.stdout + e.stderr));
 });

@@ -38,11 +38,12 @@ npm run dev        # http://localhost:8787
    ```sh
    npx wrangler secret put TEAM_DOMAIN     # https://<チーム名>.cloudflareaccess.com
    npx wrangler secret put POLICY_AUD      # AccessアプリケーションのAUDタグ
-   npx wrangler secret put ALLOWED_EMAIL   # 利用者のメールアドレス
+   npx wrangler secret put ALLOWED_EMAIL   # 管理者のメールアドレス
    ```
 
-5. アプリを開いて初期設定をし、「バックアップ」画面で「今すぐバックアップ」を実行する
-6. [バックアップ・復元手順](public/docs/backup-restore.md)に従って、Google DriveやPCなど、Cloudflare以外にも保存する
+5. アプリを開いて初期設定をし、管理者メニューの「バックアップ」画面で「今すぐバックアップ」を実行する
+6. ほかの利用者を加えるときは、管理者メニューの「利用者」にメールアドレスを登録し、手順3のAccessのポリシーにも同じアドレスを追加する。利用者ごとに空の帳簿ができ、ほかの人の帳簿は見えない
+7. [バックアップ・復元手順](public/docs/backup-restore.md)に従って、Google DriveやPCなど、Cloudflare以外にも保存する
 
 ### 変更を公開する
 
@@ -61,13 +62,13 @@ CloudflareのWorkers BuildsでこのリポジトリをWorkerに接続してお�
 
 ## 構成
 
-全データの正本は、追記専用の `log` テーブル1つです。仕訳や科目を変更すると新しい版が追加され、画面の帳簿と集計はすべてこのログから計算します。`UPDATE` と `DELETE` はデータベースのトリガーで拒否されます。トリガーを外すなどして直接書き換えた場合は、KVとブラウザに控えた指紋(SHA-256)との照合で検出します。
+帳簿の正本は、追記専用の操作ログです。すべての利用者の帳簿を `log` テーブルに持ち、`ledger` 列の帳簿番号で分けます(管理者の帳簿が1)。読み書きは `src/ledgers.js` に集め、ほかの帳簿の行が混ざらないようにしています。仕訳や科目を変更すると新しい版が追加され、画面の帳簿と集計はすべてこのログから計算します。`UPDATE` と `DELETE` はデータベースのトリガーで拒否されます。トリガーを外すなどして直接書き換えた場合は、KVとブラウザに控えた指紋(SHA-256)との照合で検出します。
 
 | 場所 | 内容 |
 |---|---|
 | `public/shared/core.js` | 検査、残高、消費税、決算書、検索、CSVの計算。ブラウザとサーバーで共用 |
 | `public/app.js` | 画面 |
-| `src/` | 認証、ログへの追加、バックアップ |
+| `src/` | 認証、帳簿ごとのログの読み書き、利用者の登録、バックアップ |
 | `scripts/` | バックアップの検査、復元、外部への取得、画面ファイルのWorkerへの組み込み(公開時に自動実行) |
 
 テストは `npm test` で実行します。
