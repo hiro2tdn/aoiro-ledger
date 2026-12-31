@@ -111,7 +111,7 @@ function journalTable(entries) {
 const pages = {};
 
 pages.setup = () => {
-  const y = Number(today().slice(0, 4));
+  const y = Math.max(2027, Number(today().slice(0, 4))); // 2027年分から使用する
   main.innerHTML = html`<h1>初期設定</h1>
   <p>最初に記帳する年度と事業者名を登録します。勘定科目は初期セットが用意され、後から追加・名称変更できます。</p>
   <form><div class="row">
