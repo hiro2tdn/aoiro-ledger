@@ -11,9 +11,9 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "aoiro-ledger-2",
+      "database_name": "aoiro-ledger",
       // `wrangler d1 create` で表示されたID(秘密情報ではない)
-      "database_id": "8553fb54-e003-4c43-90d7-2036e9202046",
+      "database_id": "4a6de6cb-75ce-4985-92e1-5d8eff469dc7",
       "migrations_dir": "migrations"
     }
   ],
