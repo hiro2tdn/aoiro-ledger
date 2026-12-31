@@ -556,7 +556,7 @@ pages.backup = () => {
     ${mismatch ? html`<div class="note bad"><p>操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${mismatch.key && html`<p>変わる前のバックアップ: ${mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" id="reset">原因を確認したので警告を解除</button></p></div>`
     : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「全データを書き出す」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。手動では「全データを書き出す」を使います。自動保存の設定と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
     <h2>バックアップファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
     <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>`.s;
@@ -636,7 +636,7 @@ pages.docs = async (name) => {
   if (name === 'edit') return docsForm();
   if (!DOCS[name]) {
     const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
-    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力してからダウンロードし、PCやNASなどに保管してください。</p>
+    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力してからダウンロードし、Google DriveやPCなどに保管してください。</p>
       ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
       <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を入力</a><button id="dl" class="${empty.length ? '' : 'primary'}">4つの書類をまとめてダウンロード</button></p>
       <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s;
