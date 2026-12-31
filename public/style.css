@@ -61,6 +61,7 @@ select { appearance: none; padding-right: 34px; background-image: url("data:imag
 select:disabled { background-image: none; cursor: default; }
 input:not([type=checkbox]):hover, select:hover { border-color: var(--blue); }
 input[readonly], select:disabled { background-color: var(--soft); color: var(--muted); }
+input[type=file] { padding: 6px 10px; }
 input.amt { text-align: right; width: 140px; font-variant-numeric: tabular-nums; }
 input.wide { width: 320px; }
 input.short { width: 88px; }
