@@ -68,8 +68,6 @@ export const DOC_FIELDS = [
   { key: 'source', name: 'ソースコードの保存場所', hint: 'GitHubのリポジトリのURL' },
   { key: 'token', name: 'トークンの保管場所', hint: '場所だけを書き、トークンの値は書かない。使わなければ「なし(使用していない)」' },
 ];
-export const RESTORE_FIELDS = [['date', '実施日'], ['file', '使用したファイル'], ['result', '結果'], ['by', '実施者']];
-export const RESTORE_RESULTS = ['一致', '不一致'];
 
 export const TAX_CODES = {
   none: { name: '対象外' },
