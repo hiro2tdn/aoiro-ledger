@@ -1,5 +1,5 @@
 // すべての利用者の帳簿の全データを毎月Google Driveに保存する。Google Apps Scriptに貼り付けて使う。
-// 設定の手順は「バックアップ・復元手順」の「2. 外部への自動保存の設定」にある。
+// 設定の手順はREADME.mdの「Google Driveへの自動保存」にある。
 // 必要なスクリプト プロパティ: LEDGER_URL, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
 const FOLDER_NAME = '青色帳簿バックアップ';
 const LOG_COLS = ['seq', 'at', 'actor', 'kind', 'key', 'rev', 'op', 'reason', 'data'];
