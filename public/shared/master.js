@@ -64,9 +64,9 @@ export const DOC_FIELDS = [
   { key: 'createdDate', name: '作成日', type: 'date', hint: 'システム概要書を作成した日' },
   { key: 'ruleDate', name: '制定日', type: 'date', hint: '運用規程を定めた日' },
   { key: 'manager', name: '責任者', hint: '氏名' },
-  { key: 'storage', name: '外部の保存先', hint: 'バックアップや書類の写しを置く場所。例: 自宅のNAS' },
+  { key: 'storage', name: '外部の保存先', hint: 'バックアップや書類の写しを置く場所。例: Google Driveの「青色帳簿バックアップ」フォルダー' },
   { key: 'source', name: 'ソースコードの保存場所', hint: 'GitHubのリポジトリのURL' },
-  { key: 'token', name: 'トークンの保管場所', hint: '場所だけを書き、トークンの値は書かない。使わなければ「なし(使用していない)」' },
+  { key: 'token', name: 'トークンの保管場所', hint: '場所だけを書き、トークンの値は書かない。例: Google Apps Scriptのスクリプト プロパティ。使わなければ「なし」' },
 ];
 
 export const TAX_CODES = {

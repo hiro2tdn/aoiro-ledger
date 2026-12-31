@@ -42,7 +42,7 @@ npm run dev        # http://localhost:8787
    ```
 
 5. アプリを開いて初期設定をし、「バックアップ」画面で「今すぐバックアップ」を実行する
-6. [バックアップ・復元手順](public/docs/backup-restore.md)に従って、PCやNASなどCloudflare以外にも保存する
+6. [バックアップ・復元手順](public/docs/backup-restore.md)に従って、Google DriveやPCなど、Cloudflare以外にも保存する
 
 ### 変更を公開する
 
