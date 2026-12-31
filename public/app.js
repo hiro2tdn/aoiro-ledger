@@ -220,7 +220,8 @@ function entryForm(src, editing = null) {
     } else {
       l[k] = ev.target.value;
       if (k === 'account' && !opening) {
-        l.tax = S.accounts.get(l.account)?.defaultTax ?? 'none';
+        const def = S.accounts.get(l.account)?.defaultTax ?? 'none';
+        l.tax = S.years.get(String(y)).scheme === 'exempt' && TAX_CODES[def].type ? (TAX_CODES[def].type === 'sale' ? 'exempt_period' : 'none') : def;
         $('[data-k=tax]', row).value = l.tax;
       }
     }
@@ -344,7 +345,7 @@ pages.tax = () => {
     <h2>課税売上高</h2><table class="narrow"><thead><tr><th>区分</th><th class="n">税抜売上</th><th class="n">仮受消費税</th><th class="n">課税標準額(千円未満切捨て)</th></tr></thead><tbody>
     ${[['課税売上10%', t.r10], ['課税売上8%(軽減)', t.r8]].map(([n, r]) => html`<tr><td>${n}</td><td class="n">${yen(r.net)}</td><td class="n">${yen(r.tax)}</td><td class="n">${yen(r.base)}</td></tr>`)}
     <tr class="total"><td>計</td><td class="n">${yen(t.r10.net + t.r8.net)}</td><td class="n">${yen(t.booked)}</td><td class="n">${yen(t.r10.base + t.r8.base)}</td></tr></tbody></table>
-    <dl><dt>免税売上(輸出等)</dt><dd>${yen(t.detail.s_export.net)}円</dd><dt>仮払消費税</dt><dd>${yen(t.purchaseTax)}円</dd><dt>基準期間(${b.base}年)の課税売上高</dt><dd>${b.amount === null ? '未入力' : `${yen(b.amount)}円(${b.manual ? '手入力' : '帳簿から集計'})`}</dd></dl>
+    <dl><dt>免税売上(輸出等)</dt><dd>${yen(t.detail.s_export.net)}円</dd><dt>免税期間の売上</dt><dd>${yen(t.detail.exempt_period.net)}円</dd><dt>仮払消費税</dt><dd>${yen(t.purchaseTax)}円</dd><dt>基準期間(${b.base}年)の課税売上高</dt><dd>${b.amount === null ? '未入力' : `${yen(b.amount)}円(${b.manual ? '手入力' : '帳簿から集計'})`}</dd></dl>
     <h2>納付税額の試算</h2><div class="scroll"><table class="narrow"><thead><tr><th></th>${t.schemes.map((s) => html`<th class="n">${s.name}${s.key === sel.key && '(選択中)'}</th>`)}</tr></thead><tbody>
     ${rows3.map(([n, f]) => html`<tr><td>${n}</td>${t.schemes.map((s) => html`<td class="n">${yen(f(s))}</td>`)}</tr>`)}<tr class="total"><td>納付税額 合計</td>${t.schemes.map((s) => html`<td class="n">${yen(s.total)}</td>`)}</tr>
     <tr><td>適用できる年分</td>${t.schemes.map((s) => html`<td class="n">${s.to === 9999 ? '届出が必要' : `${s.from}〜${s.to}年`}</td>`)}</tr></tbody></table></div>
