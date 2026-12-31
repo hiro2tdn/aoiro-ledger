@@ -174,7 +174,7 @@ pages.setup = () => {
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
-  <details><summary>書き出したデータを取り込む</summary><p>「帳簿データの控え」画面で書き出したファイルや、管理者から受け取ったバックアップから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
+  <details><summary>書き出したデータを取り込む</summary><p>「帳簿データの控え」画面で書き出したファイルや、アプリの管理者から受け取ったバックアップから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
   <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p></details>${ME.admin && html`<p><a href="#/users">管理者メニューへ</a></p>`}`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
@@ -197,6 +197,8 @@ function statusBox() {
   ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => ymd(m.month)).slice(-12).join('、')}</div>`}
   ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${ymd(m.month)}(月初の取引は${ymd(m.deadline)}まで)`).join('、')}</div>`}`;
 }
+/** 記録の異常に気づいた人への案内。管理者本人には、対応する画面を示す */
+const askAdmin = () => (ME.admin ? html`入力を続けずに、管理者メニューの<a href="#/backup">バックアップ</a>で確認してください。` : '入力を続けずに、アプリの管理者へ連絡してください。');
 /** 自動バックアップが3日以上止まっているか。まだ何も登録していない帳簿は対象にしない */
 const isStale = (l) => (l.admin || l.count > 0) && Date.now() - Date.parse(l.backup?.checkedAt ?? l.createdAt ?? 0) > 3 * 86400000;
 /** 管理者が対応する異常があるか */
@@ -573,7 +575,7 @@ async function checkFile(content) {
   const r = await C.compareBackup(b, (await api('/api/log')).rows); // 他のタブや端末での登録も含めて比べる
   const count = (t) => (t ? `${yen(t.entries)}件(取消 ${yen(t.deleted)}件)` : '—'), end = (t) => (t ? `${yen(t.endD)} / ${yen(t.endC)}` : '—');
   return html`${r.diff
-    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、入力を続けずに、<a href="#/docs/backup-restore">復元手順</a>の「3. 控えと一致しないとき」に従ってください。</div>`
+    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}ほかの人の帳簿のファイルでなければ、${askAdmin()}</div>`
     : html`<div class="note ok">ファイルは壊れておらず、操作ログ${yen(b.rows.length)}件はすべて今の帳簿と一致しました。</div>`}
     <dl><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
     <div class="scroll"><table><thead><tr><th>年度</th><th class="n">仕訳(ファイル)</th><th class="n">仕訳(今の帳簿)</th><th class="n">期末残高 借方 / 貸方(ファイル)</th><th class="n">期末残高 借方 / 貸方(今の帳簿)</th></tr></thead>
@@ -581,13 +583,13 @@ async function checkFile(content) {
     ${!r.diff && r.added > 0 && html`<p class="muted small">ファイルを書き出した後に${yen(r.added)}件の操作があるため、件数や残高が違うことがあります。</p>`}`.s;
 }
 pages.data = () => {
-  main.innerHTML = html`<h1>帳簿データの控え</h1><p>自分の帳簿の全データを、登録日時や訂正・取消の履歴も含めて1つのファイルに書き出します。自動のバックアップは管理者が行うので、書き出しは手元にも残したいときだけで構いません。</p>
+  main.innerHTML = html`<h1>帳簿データの控え</h1><p>自分の帳簿の全データを、登録日時や訂正・取消の履歴も含めて1つのファイルに書き出します。自動のバックアップはアプリの管理者が行うので、書き出しは手元にも残したいときだけで構いません。</p>
     <p class="row"><button class="primary" id="dl">全データを書き出す</button></p>
     <h2>書き出したファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
     <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>
     <h2>改ざんの確認</h2>
-    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。${mismatch.local && !ME.admin && html`<p>一致しないのは、このブラウザの控えだけです。</p><p><button class="danger" id="forget">管理者と原因を確認したので警告を解除</button></p>`}</div>` : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
+    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。${askAdmin()}${mismatch.local && !ME.admin && html`<p>一致しないのは、このブラウザの控えだけです。</p><p><button class="danger" id="forget">管理者と原因を確認したので警告を解除</button></p>`}</div>` : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>`.s;
   $('#check').addEventListener('change', async (ev) => {
     const input = ev.target, file = input.files[0], out = $('#checked');
@@ -716,7 +718,7 @@ pages.docs = async (name, q) => {
     main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力しておけば、この画面でいつでも表示・印刷できます。ダウンロードは必要なときだけで構いません。</p>
       ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
       <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を入力</a><button id="dl" class="${empty.length ? '' : 'primary'}">4つの書類をまとめてダウンロード</button></p>
-      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s;
+      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a>${k === 'backup-restore' && '(アプリの管理者が行う作業の手順)'}</li>`)}</ul>`.s;
     onDownload(Object.keys(DOCS), 'システム関係書類');
     return;
   }
