@@ -227,3 +227,4 @@ body:has(#top[hidden]) { display: block; }
   .scroll { overflow: visible; }
   a { color: inherit; text-decoration: none; }
 }
+.hash { font-family: monospace; overflow-wrap: anywhere; }

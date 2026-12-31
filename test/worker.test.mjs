@@ -89,6 +89,24 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   await commit(n + 4, [sale(900)]);
   assert.notEqual((await call('/api/backup', { jwt, body: {} })).json.backup.key, s1.key);
 
+  // 指紋導入前の状態からは、保存済みのバックアップを控えにする
+  const kv = (...a) => wr(['kv', 'key', ...a, '--binding', 'BACKUP', '--local', '--persist-to', dir]);
+  const backup = async (body = {}) => (await call('/api/backup', { jwt, body })).json.backup;
+  const good = await backup(), { hash: _h, mismatch: _m, resets: _r, ...legacy } = good;
+  kv('put', 'status.json', JSON.stringify(legacy));
+  assert.deepEqual([(await backup()).mismatch, (await backup()).hash], [null, good.hash]);
+  kv('put', 'status.json', JSON.stringify(legacy));
+  // トリガーを外した直接の書き換えを検出し、理由を付けて解除するまで警告を残す
+  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', "DROP TRIGGER log_no_update; UPDATE log SET at = '2020-01-01T00:00:00+09:00' WHERE seq = 1"]);
+  const bad1 = await backup();
+  assert.deepEqual([bad1.mismatch.seq, bad1.mismatch.hash, bad1.mismatch.key], [good.seq, good.hash, good.key]);
+  assert.notEqual(bad1.key, good.key);
+  assert.equal((await backup()).mismatch.hash, good.hash);
+  assert.notEqual((await cron()).status, 200);
+  const fixed = await backup({ reason: 'テスト' });
+  assert.deepEqual([fixed.mismatch, fixed.resets.length, fixed.resets[0].reason], [null, 1, 'テスト']);
+  assert.equal((await cron()).status, 200);
+
   // 復元の往復
   const file = join(dir, 'b.json'), sql = join(dir, 'r.sql'), dir2 = join(dir, 'restored');
   writeFileSync(file, bk.text);

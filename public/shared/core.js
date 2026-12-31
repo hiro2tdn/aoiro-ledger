@@ -75,7 +75,7 @@ export const openingEntry = (state, year) => entriesOf(state, year).find(isOpeni
 const isTaxLine = (state, l) => ['output_tax', 'input_tax'].includes(state.accounts.get(l.account)?.role);
 
 /* ---------- 書込みの検証 ---------- */
-const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max).toWellFormed() : '');
 const list = (v) => (Array.isArray(v) ? v : []);
 
 function cleanEntry(state, d, errors, prev, id) {
@@ -555,12 +555,27 @@ export function readImport(rows, src, today) {
 
 /* ---------- バックアップ ---------- */
 const BACKUP_FORMAT = 'aoiro-ledger-backup';
-export const makeBackup = (rows, exportedAt) => ({ format: BACKUP_FORMAT, version: 1, exported_at: exportedAt, count: rows.length, rows });
+export const LOG_COLS = ['seq', 'at', 'actor', 'kind', 'key', 'rev', 'op', 'reason', 'data'];
+/** 操作ログの指紋(SHA-256)。1文字でも変わると別の値になる。計算方法を変えると過去の控えと照合できなくなる。 */
+export async function logHash(rows) {
+  const bytes = new TextEncoder().encode(JSON.stringify(rows.map((r) => LOG_COLS.map((c) => r[c]))));
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => pad(b.toString(16))).join('');
+}
+/** 控え {seq, hash} を取った時点までの操作ログが、今も同じ内容か */
+export const matchesMark = async (rows, mark) => rows.length >= mark.seq && await logHash(rows.slice(0, mark.seq)) === mark.hash;
+/** 内容が違う最初の操作ログ番号。old が rows の先頭部分と一致すれば null */
+export function firstDiff(old, rows) {
+  const i = old.findIndex((r, n) => !rows[n] || LOG_COLS.some((c) => r[c] !== rows[n][c]));
+  return i < 0 ? null : i + 1;
+}
+export const makeBackup = async (rows, exportedAt) => ({ format: BACKUP_FORMAT, version: 1, exported_at: exportedAt, count: rows.length, hash: await logHash(rows), rows });
 
 /** バックアップの欠落・破損を検査する。問題があれば例外、なければ復元後の状態を返す。 */
-export function checkBackup(b) {
+export async function checkBackup(b) {
   if (b?.format !== BACKUP_FORMAT || b.version !== 1 || !Array.isArray(b.rows)) throw new Error('バックアップファイルの形式が違います');
   if (b.count !== b.rows.length) throw new Error(`件数が一致しません(記載 ${b.count} / 実際 ${b.rows.length})`);
+  // 指紋を付ける前に作ったバックアップには hash がない
+  if (b.hash !== undefined && b.hash !== await logHash(b.rows)) throw new Error('指紋が一致しません。作成後に内容が変わっています');
   const state = emptyState();
   b.rows.forEach((r, i) => {
     if (r.seq !== i + 1) throw new Error(`操作ログ番号が連続していません(${i + 1}番)`);

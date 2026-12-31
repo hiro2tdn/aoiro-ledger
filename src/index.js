@@ -1,9 +1,9 @@
-import { applyRow, buildState, jstNow, makeBackup, prepareOp } from '../public/shared/core.js';
+import { applyRow, buildState, jstNow, LOG_COLS, makeBackup, prepareOp } from '../public/shared/core.js';
 import { authenticate } from './auth.js';
 import { runBackup, readStatus } from './backup.js';
 import files from './static.gen.js'; // scripts/build-static.mjs が生成
 
-const COLS = 'seq, at, actor, kind, key, rev, op, reason, data';
+const COLS = LOG_COLS.join(', ');
 const SECURITY = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -53,8 +53,7 @@ async function commit(request, env, actor) {
   }
   try {
     // 1文で挿入するため全件成功か全件失敗のどちらかになる。seq は主キーなので同時書込みは必ず一方が失敗する。
-    const cols = COLS.split(', ');
-    await env.DB.prepare(`INSERT INTO log (${COLS}) SELECT ${cols.map((c) => `value ->> '$.${c}'`).join(', ')} FROM json_each(?1)`).bind(JSON.stringify(out)).run();
+    await env.DB.prepare(`INSERT INTO log (${COLS}) SELECT ${LOG_COLS.map((c) => `value ->> '$.${c}'`).join(', ')} FROM json_each(?1)`).bind(JSON.stringify(out)).run();
   } catch (e) {
     if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: STALE, stale: true }, 409);
     throw e;
@@ -70,14 +69,20 @@ async function handle(request, env) {
 
   if (route === 'GET /api/backup') {
     const now = jstNow(), rows = await allRows(env.DB);
-    return json(makeBackup(rows, now), 200, { 'content-disposition': `attachment; filename="ledger-${now.slice(0, 10)}.json"` });
+    return json(await makeBackup(rows, now), 200, { 'content-disposition': `attachment; filename="ledger-${now.slice(0, 10)}.json"` });
   }
   if (who.service) return json({ error: 'サービストークンではバックアップの取得だけができます' }, 403);
   if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return json({ error: '送信元が不正です' }, 403);
 
-  if (route === 'GET /api/log') return json({ rows: await allRows(env.DB), backup: await readStatus(env) });
+  if (route === 'GET /api/log') {
+    const backup = await readStatus(env); // 控えより古いログを返さないよう先に読む
+    return json({ rows: await allRows(env.DB), backup });
+  }
   if (route === 'POST /api/commit') return commit(request, env, who.actor);
-  if (route === 'POST /api/backup') return json({ backup: await runBackup(env, await allRows(env.DB)) });
+  if (route === 'POST /api/backup') {
+    const body = await request.json().catch(() => null), reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+    return json({ backup: await runBackup(env, () => allRows(env.DB), reason) });
+  }
   if (url.pathname.startsWith('/api/')) return json({ error: '見つかりません' }, 404);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: '許可されていない操作です' }, 405);
   const file = Object.hasOwn(files, url.pathname) ? files[url.pathname] : null;
@@ -98,7 +103,8 @@ export default {
   },
   async scheduled(_event, env) {
     // 失敗時は例外のまま終わらせ、Cronの実行履歴に失敗として残す
-    const s = await runBackup(env, await allRows(env.DB));
+    const s = await runBackup(env, () => allRows(env.DB));
+    if (s.mismatch) throw new Error(`操作ログが控えと一致しません(控え: ${s.mismatch.key})`);
     console.log(JSON.stringify({ message: 'backup checked', seq: s.seq, key: s.key }));
   },
 };
