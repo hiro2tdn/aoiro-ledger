@@ -1,0 +1,174 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../public/shared/core.js';
+import { setupOps } from './helper.mjs';
+
+// 金額はすべて架空
+class Book {
+  constructor(y = 2027, scheme) { this.rows = []; this.s = C.emptyState(); this.do(...setupOps(y, scheme)); }
+  at = '2027-02-01T10:00:00+09:00';
+  do(...ops) {
+    for (const o of ops) {
+      const { errors, row } = C.prepareOp(this.s, o);
+      if (errors.length) throw new Error(errors.join('/'));
+      const full = { seq: this.rows.length + 1, at: this.at, actor: 't', ...row };
+      this.rows.push(full); C.applyRow(this.s, full); this.last = full;
+    }
+    return this.last.key;
+  }
+  add(date, lines, extra = {}) { return this.do({ kind: 'entry', op: 'create', data: entry(date, lines, extra) }); }
+}
+const entry = (date, lines, extra = {}) => ({ year: Number(date.slice(0, 4)), date, description: '摘要', partner: '甲社', source: null, lines: lines.map(([side, account, amount, tax = 'none']) => ({ side, account, amount, tax })), ...extra });
+const sale = (net) => [['D', '104', net * 1.1], ['C', '401', net, 's10'], ['C', '211', net * 0.1, 's10']];
+
+test('日付: 2か月期限は月末で丸める', () => {
+  assert.equal(C.addMonths('2026-12-31', 2), '2027-02-28');
+  assert.equal(C.addMonths('2027-12-31', 2), '2028-02-29');
+  assert.equal(C.isLate('2027-03-15T23:59:59+09:00', '2027-01-15'), false);
+  assert.equal(C.isLate('2027-03-16T00:00:00+09:00', '2027-01-15'), true);
+  assert.equal(C.isDate('2027-02-29'), false);
+  assert.equal(C.jstNow(new Date('2026-12-31T15:00:00Z')), '2027-01-01T00:00:00+09:00');
+});
+
+test('仕訳: 不正な入力を拒否する', () => {
+  const b = new Book();
+  const bad = (re, ...a) => assert.throws(() => b.add(...a), re);
+  bad(/一致していません/, '2027-01-05', [['D', '104', 100], ['C', '401', 99]]);
+  bad(/1円以上/, '2027-01-05', [['D', '104', -5], ['C', '401', -5]]);
+  bad(/1円以上/, '2027-01-05', [['D', '104', 1.5], ['C', '401', 1.5]]);
+  bad(/1行以上/, '2027-01-05', []);
+  bad(/科目を選択/, '2027-01-05', [['D', '999', 1], ['C', '401', 1]]);
+  bad(/会計年度/, '2028-01-05', [['D', '104', 1], ['C', '401', 1]]);
+  bad(/範囲外/, '2028-01-05', [['D', '104', 1], ['C', '401', 1]], { year: 2027 });
+  bad(/摘要または取引先/, '2027-01-05', [['D', '104', 1], ['C', '401', 1]], { description: ' ', partner: '' });
+  bad(/税区分/, '2027-01-05', [['D', '104', 1, '__proto__'], ['C', '401', 1]]);
+  assert.equal(b.s.entries.size, 0);
+});
+
+test('訂正・取消: 前の版が残り、番号は再利用されない', () => {
+  const b = new Book(), id = b.add('2027-01-05', sale(1000));
+  assert.equal(id, '2027-0001');
+  const upd = { kind: 'entry', key: id, op: 'update', data: entry('2027-01-05', sale(2000)) };
+  assert.throws(() => b.do(upd), /理由/);
+  b.do({ ...upd, reason: '金額誤り' });
+  assert.throws(() => b.do({ ...upd, reason: 'x' }), /変更箇所/);
+  b.do({ kind: 'entry', key: id, op: 'delete', reason: '重複' });
+  assert.throws(() => b.do({ ...upd, reason: 'x' }), /取消済み/);
+  const e = b.s.entries.get(id);
+  assert.deepEqual(e.revs.map((r) => [r.op, C.totalOf(r.data), r.reason]), [['create', 1100, ''], ['update', 2200, '金額誤り'], ['delete', 2200, '重複']]);
+  assert.equal(C.trialBalance(b.s, 2027).rows.length, 0);
+  assert.equal(b.add('2027-01-06', sale(1000)), '2027-0002');
+  assert.throws(() => b.do({ kind: 'account', key: '104', op: 'delete', reason: 'x' }), /削除できません/);
+});
+
+test('検索: 範囲・全角半角・AND', () => {
+  const b = new Book();
+  b.add('2027-01-05', sale(1000), { partner: 'ＡＢＣ 株式会社' });
+  b.add('2027-02-05', sale(5000), { partner: '乙社' });
+  b.add('2027-02-06', [['D', '515', 500], ['C', '290', 500]], { partner: '', description: '通信 abc株式会社' });
+  const ids = (f) => C.search(b.s, f).map((e) => e.id.slice(-1)).join('');
+  assert.equal(ids({ partner: 'abc株式' }), '13');
+  assert.equal(ids({ from: '2027-02-01', to: '2027-02-28' }), '23');
+  assert.equal(ids({ min: 5000, max: 5000 }), '2');
+  assert.equal(ids({ min: 1000 }), '12');
+  assert.equal(ids({ from: '2027-02-01', partner: 'ABC' }), '3');
+  assert.equal(ids({ account: '401', max: 1200 }), '12'); // 2は仮受消費税500円の行が一致
+});
+
+test('消費税行: 分割と上乗せ、二重追加なし', () => {
+  const { s } = new Book();
+  const l = [{ side: 'C', account: '401', amount: 110000, tax: 's10' }];
+  const x = C.addTaxLines(s, l, true);
+  assert.deepEqual(x.map((r) => [r.account, r.amount]), [['401', 100000], ['211', 10000]]);
+  assert.equal(C.addTaxLines(s, x, true).length, 2);
+  assert.deepEqual(C.addTaxLines(s, [{ side: 'D', account: '515', amount: 999, tax: 'p10' }], false).map((r) => r.amount), [999, 99]);
+  assert.match(C.entryWarnings(s, entry('2027-01-05', [['D', '104', 1000], ['C', '401', 1000, 's10']]), '2027-01-06').join(), /消費税の行/);
+  assert.deepEqual(C.entryWarnings(s, entry('2027-01-05', sale(1000)), '2027-01-06'), []);
+});
+
+test('消費税: 端数処理と特例の要件', () => {
+  const b = new Book();
+  for (let m = 1; m <= 3; m++) b.add(`2027-0${m}-28`, sale(500500)); // 税抜 1,501,500
+  const t = C.taxSummary(b.s, 2027);
+  assert.equal(t.r10.base, 1501000);
+  assert.equal(t.national, 117078); // 1,501,000 × 7.8%
+  assert.deepEqual(t.schemes.map((s) => [s.nationalDue, s.localDue]), [[23400, 6600], [35100, 9900], [58500, 16500]]);
+  assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /未入力/);
+  b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '3wari', baseSales: 10_000_000 } });
+  assert.deepEqual(C.schemeCheck(b.s, 2027).warnings, []);
+  b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '2wari', baseSales: 10_000_001 } });
+  assert.equal(C.schemeCheck(b.s, 2027).warnings.length, 2);
+});
+
+test('基準期間: 免税期間の売上は受取全額、課税期間は税抜で判定する', () => {
+  const b = new Book(2026, '2wari');
+  b.add('2026-05-01', [['D', '104', 8_000_000], ['C', '401', 8_000_000, 'exempt_period']]);
+  b.add('2026-11-01', sale(2_000_000));
+  b.do({ kind: 'year', key: '2027', op: 'create', data: { scheme: '3wari' } }, { kind: 'year', key: '2028', op: 'create', data: { scheme: '3wari' } });
+  assert.equal(C.schemeCheck(b.s, 2028).amount, 10_000_000);
+  assert.deepEqual(C.schemeCheck(b.s, 2028).warnings, []);
+  b.add('2026-12-01', sale(10));
+  assert.match(C.schemeCheck(b.s, 2028).warnings.join(), /超える/);
+});
+
+test('決算・繰越: 精算後に貸借が一致し、前年訂正で不一致を検出する', () => {
+  const b = new Book();
+  b.add('2027-01-01', [['D', '104', 300000], ['C', '301', 300000]], { source: 'opening', partner: '' });
+  assert.throws(() => b.add('2027-01-01', [['D', '104', 1], ['C', '301', 1]], { source: 'opening' }), /登録済み/);
+  const first = b.add('2027-03-01', sale(1_000_000));
+  b.add('2027-04-01', [['D', '513', 2000, 'p10'], ['D', '151', 200, 'p10'], ['C', '290', 2200]]);
+  b.add('2027-05-01', [['D', '190', 400000], ['C', '104', 400000]]);
+  const d = C.taxDraft(b.s, 2027);
+  assert.deepEqual(d.lines.map((l) => [l.side, l.account, l.amount]), [['D', '211', 100000], ['C', '151', 200], ['C', '212', 30000], ['C', '402', 69800]]);
+  b.do({ kind: 'entry', op: 'create', data: d });
+  assert.equal(C.taxDraft(b.s, 2027), null);
+  assert.equal(C.taxSummary(b.s, 2027).booked, 100000); // 精算仕訳は集計に影響しない
+  const k = C.kessan(b.s, 2027);
+  assert.equal(k.income, 1_000_000 + 69800 - 2000);
+  assert.equal(k.monthly[2].sales, 1_000_000);
+  assert.deepEqual([k.assetTotal.open, k.liabTotal.open], [300000, 300000]);
+  assert.equal(k.assetTotal.end, k.liabTotal.end);
+  const o = C.openingDraft(b.s, 2028), find = (c) => o.lines.find((l) => l.account === c)?.amount;
+  assert.deepEqual([find('104'), find('212'), find('301'), find('190'), find('290')], [1_000_000, 30000, 970000, undefined, undefined]);
+  b.do({ kind: 'year', key: '2028', op: 'create', data: { scheme: '3wari' } });
+  assert.equal(C.openingStatus(b.s, 2028), 'none');
+  const oid = b.do({ kind: 'entry', op: 'create', data: o });
+  assert.equal(C.openingStatus(b.s, 2028), 'ok');
+  b.do({ kind: 'entry', key: first, op: 'delete', reason: 'x' });
+  assert.equal(C.openingStatus(b.s, 2028), 'stale');
+  b.do({ kind: 'entry', key: oid, op: 'update', reason: '反映', data: C.openingDraft(b.s, 2028) });
+  assert.equal(C.openingStatus(b.s, 2028), 'ok');
+  const t = C.trialBalance(b.s, 2028);
+  assert.equal(t.endD, t.endC);
+});
+
+test('元帳: 相手科目・残高、科目名変更後も履歴は当時の名称', () => {
+  const b = new Book(), id = b.add('2027-01-05', sale(1000));
+  const L = C.ledger(b.s, 2027, '104');
+  assert.deepEqual([L.rows[0].counter, L.rows[0].entry.id, L.balance], ['諸口', id, 1100]);
+  assert.equal(C.ledger(b.s, 2027, '401').rows[0].counter, '普通預金');
+  const seq = b.s.entries.get(id).revs[0].seq;
+  b.do({ kind: 'account', key: '104', op: 'update', data: { ...b.s.accounts.get('104'), name: '事業用口座' } });
+  assert.equal(C.accountName(b.s, '104'), '事業用口座');
+  assert.equal(C.accountNameAt(b.s, '104', seq), '普通預金');
+  assert.throws(() => b.do({ kind: 'account', key: '211', op: 'update', data: { ...b.s.accounts.get('211'), active: false } }), /停止できません/);
+});
+
+test('減価償却の計算欄', () => {
+  const b = new Book();
+  const a = { name: 'PC', acquired: '2027-04-01', cost: 400000, life: 4, years: [{ year: 2027, months: 9, normal: 75000, ratio: '80', expense: 60000 }] };
+  assert.throws(() => b.do({ kind: 'asset', op: 'create', data: { ...a, years: [{ ...a.years[0], expense: 80000 }] } }), /超えています/);
+  b.do({ kind: 'asset', op: 'create', data: a });
+  const k = C.kessan(b.s, 2027);
+  assert.deepEqual([k.depr[0].book, k.deprTotal, k.deprBooked], [325000, 60000, 0]);
+});
+
+test('バックアップ: 欠落・改変を検出する', () => {
+  const b = new Book(); b.add('2027-01-05', sale(1000)); b.add('2027-01-06', sale(1000));
+  const f = () => structuredClone(C.makeBackup(b.rows, 'x'));
+  assert.equal(C.entriesOf(C.checkBackup(f())).length, 2);
+  let x = f(); x.rows.pop(); assert.throws(() => C.checkBackup(x), /件数/);
+  x = f(); x.rows.splice(5, 1); x.count--; assert.throws(() => C.checkBackup(x), /連続/);
+  x = f(); x.rows.at(-1).data = x.rows.at(-1).data.replace('1100', '1101'); assert.throws(() => C.checkBackup(x), /貸借/);
+  assert.match(C.journalCsv(b.s, C.entriesOf(b.s)), /^\ufeff仕訳番号/);
+});

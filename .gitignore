@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+src/static.gen.js
+.dev.vars*
+!.dev.vars.example
+.env*
+# 帳簿データ・バックアップは絶対にコミットしない
+/data/
+/backups/
+ledger-*.json
+restore*.sql
+*.sqlite
+*.db

@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aoiro-ledger",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // 画面のファイルもWorker本体に組み込み、必ず認証を通してから返す
+  "build": { "command": "node scripts/build-static.mjs", "watch_dir": "public" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aoiro-ledger",
+      // `wrangler d1 create` で表示されたID(秘密情報ではない)
+      "database_id": "4a6de6cb-75ce-4985-92e1-5d8eff469dc7",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [{ "binding": "BACKUP", "id": "752078fef01049b2963877a127dc121f" }],
+  // 毎日 18:15 UTC = 翌 03:15 JST に自動バックアップ
+  "triggers": { "crons": ["15 18 * * *"] }
+  // TEAM_DOMAIN / POLICY_AUD / ALLOWED_EMAIL / BACKUP_CLIENT_ID は `wrangler secret put` で登録する
+}

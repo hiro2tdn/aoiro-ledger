@@ -1,0 +1,16 @@
+{
+  "name": "aoiro-ledger",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "backup:verify": "node scripts/verify-backup.mjs",
+    "restore:sql": "node scripts/restore.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": { "jose": "^6.3.1" },
+  "devDependencies": { "wrangler": "^4.177.0" }
+}

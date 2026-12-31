@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>青色帳簿</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="top">
+  <a class="brand" href="#/">青色帳簿</a>
+  <label class="year">会計年度 <select id="year"></select></label>
+  <nav id="nav" aria-label="メニュー"></nav>
+</header>
+<main id="main" tabindex="-1"><p class="muted">読み込み中…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<noscript>このアプリにはJavaScriptが必要です。</noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
