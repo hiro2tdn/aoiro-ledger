@@ -578,6 +578,8 @@ export async function checkBackup(b) {
   if (b.hash !== undefined && b.hash !== await logHash(b.rows)) throw new Error('指紋が一致しません。作成後に内容が変わっています');
   const state = emptyState();
   b.rows.forEach((r, i) => {
+    if (!r || LOG_COLS.some((c) => typeof r[c] !== (c === 'seq' || c === 'rev' ? 'number' : 'string'))
+      || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/.test(r.at) || !Object.hasOwn(CLEAN, r.kind) || !Object.hasOwn(OPS, r.op)) throw new Error(`操作ログの形式が不正です(${i + 1}番)`);
     if (r.seq !== i + 1) throw new Error(`操作ログ番号が連続していません(${i + 1}番)`);
     if (r.rev !== (state.revs.get(`${r.kind}:${r.key}`) ?? 0) + 1 || (r.rev === 1) !== (r.op === 'create')) throw new Error(`版番号が不正です(${r.seq}番)`);
     applyRow(state, r);

@@ -1,4 +1,4 @@
-import { applyRow, buildState, jstNow, LOG_COLS, makeBackup, prepareOp } from '../public/shared/core.js';
+import { applyRow, buildState, checkBackup, jstNow, LOG_COLS, makeBackup, prepareOp } from '../public/shared/core.js';
 import { authenticate } from './auth.js';
 import { runBackup, readStatus } from './backup.js';
 import files from './static.gen.js'; // scripts/build-static.mjs が生成
@@ -9,7 +9,8 @@ const SECURITY = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
 };
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
-const MAX_BODY = 1_000_000;
+const MAX_BODY = 1_000_000, MAX_IMPORT = 20_000_000;
+const insertRows = (db, rows) => db.prepare(`INSERT INTO log (${COLS}) SELECT ${LOG_COLS.map((c) => `value ->> '$.${c}'`).join(', ')} FROM json_each(?1)`).bind(JSON.stringify(rows));
 
 export async function allRows(db) {
   return (await db.prepare(`SELECT ${COLS} FROM log ORDER BY seq`).all()).results;
@@ -53,12 +54,41 @@ async function commit(request, env, actor) {
   }
   try {
     // 1文で挿入するため全件成功か全件失敗のどちらかになる。seq は主キーなので同時書込みは必ず一方が失敗する。
-    await env.DB.prepare(`INSERT INTO log (${COLS}) SELECT ${LOG_COLS.map((c) => `value ->> '$.${c}'`).join(', ')} FROM json_each(?1)`).bind(JSON.stringify(out)).run();
+    await insertRows(env.DB, out).run();
   } catch (e) {
     if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: STALE, stale: true }, 409);
     throw e;
   }
   return json({ rows: out });
+}
+
+/** 書き出したファイルを、登録日時や履歴を保ったまま空の帳簿に取り込む。 */
+async function importLog(request, env) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '形式が不正です' }, 415);
+  const raw = await request.text();
+  if (raw.length > MAX_IMPORT) return json({ error: 'データが大きすぎます' }, 413);
+  let rows;
+  try {
+    const b = JSON.parse(raw);
+    await checkBackup(b);
+    rows = b.rows;
+  } catch (e) { return json({ error: `取り込めないファイルです: ${e.message}` }, 422); }
+  if (!rows.length) return json({ error: 'データがありません' }, 422);
+  // D1に一度に渡せる大きさ(2MB)に収まるよう分ける。batchは全体で1つのトランザクションになる
+  const chunks = [[]];
+  let size = 0;
+  for (const r of rows) {
+    const n = JSON.stringify(r).length * 3; // UTF-8での最大の長さ
+    if (size + n > 1_500_000 && chunks.at(-1).length) { chunks.push([]); size = 0; }
+    chunks.at(-1).push(r);
+    size += n;
+  }
+  try { await env.DB.batch(chunks.map((c) => insertRows(env.DB, c))); } catch (e) {
+    // seq は1から始まるため、1件でも登録があれば必ず重複して全体が失敗する
+    if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: '帳簿にデータがあるため取り込めません。取り込めるのは空の帳簿だけです。' }, 409);
+    throw e;
+  }
+  return json({ count: rows.length });
 }
 
 async function handle(request, env) {
@@ -79,6 +109,7 @@ async function handle(request, env) {
     return json({ rows: await allRows(env.DB), backup });
   }
   if (route === 'POST /api/commit') return commit(request, env, who.actor);
+  if (route === 'POST /api/import') return importLog(request, env);
   if (route === 'POST /api/backup') {
     const body = await request.json().catch(() => null), reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
     return json({ backup: await runBackup(env, () => allRows(env.DB), reason) });
