@@ -749,9 +749,10 @@ function route() {
   // 利用者用と管理者用を切り替えたときは、続けて選べるよう開いたままにする
   menu($('#top').classList.contains('open') && admin !== $('#top').classList.contains('admin'));
   $('#top').classList.toggle('admin', admin);
+  $('#who').textContent = ME.email;
   $('.brand').href = admin ? '#/users' : '#/';
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
-  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}${ME.admin && html`<a class="switch" href="#/${admin ? '' : mismatch || attention ? 'backup' : 'users'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`}<span class="who">${ME.email}</span>`.s;
+  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}${ME.admin && html`<a class="switch" href="#/${admin ? '' : mismatch || attention ? 'backup' : 'users'}">${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}</a>`}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   (ready || admin ? (Object.hasOwn(pages, name) && name !== 'setup' && !denied ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
