@@ -41,7 +41,7 @@ async function saveMark() {
 async function verifyLog(mark) {
   mismatch = null;
   if (resetCount() > (mark?.resets ?? 0)) mark = null; // 控えた後に、管理者が原因を確認して警告を解除した
-  for (const m of [backup?.mismatch, backup?.hash && backup, mark]) if (m && !await C.matchesMark(rows, m)) { mismatch = m; return; }
+  for (const m of [backup?.mismatch, backup?.hash && backup, mark]) if (m && !await C.matchesMark(rows, m)) { mismatch = { ...m, local: m === mark }; return; } // local: このブラウザの控えだけが一致しない
   await saveMark();
 }
 async function load() {
@@ -587,7 +587,7 @@ pages.data = () => {
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
     <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>
     <h2>改ざんの確認</h2>
-    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>` : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
+    ${mismatch ? html`<div class="note bad">操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。${mismatch.local && !ME.admin && html`<p>一致しないのは、このブラウザの控えだけです。</p><p><button class="danger" id="forget">管理者と原因を確認したので警告を解除</button></p>`}</div>` : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>`.s;
   $('#check').addEventListener('change', async (ev) => {
     const input = ev.target, file = input.files[0], out = $('#checked');
@@ -598,6 +598,11 @@ pages.data = () => {
     finally { input.disabled = false; input.value = ''; }
   });
   $('#dl').addEventListener('click', async () => download(`ledger-${today()}.json`, JSON.stringify(await C.makeBackup(rows, C.jstNow())), 'application/json'));
+  $('#forget')?.addEventListener('click', async () => {
+    if (!await dialog(html`<h3>警告を解除しますか</h3><p>今の内容を、このブラウザの新しい控えにします。</p>`, { ok: '解除する', danger: true })) return;
+    localStorage.removeItem(markKey());
+    try { await load(); route(); } catch (e) { alertBox(e.message); }
+  });
   const hashBox = $('#hash');
   C.logHash(rows).then((h) => { hashBox.textContent = h; });
 };
@@ -629,16 +634,14 @@ pages.users = () => {
 };
 pages.backup = () => {
   const state = (l) => (l.backup?.mismatch ? ['bad', '控えと不一致'] : isStale(l) ? ['bad', l.backup ? '3日以上停止' : '未作成'] : l.backup ? ['ok', '正常'] : ['', l.count ? '次の自動実行を待っています' : '初期設定前']);
-  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale), others = list.filter((l) => !l.admin && l.count && !l.backup?.mismatch);
+  const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale);
   main.innerHTML = html`<h1>バックアップ</h1><p>すべての帳簿を、毎日 3:15 に帳簿ごとに保存します。</p>${!ledgers && LIST_ERROR}
     ${stale && html`<div class="note bad">3日以上バックアップを確認できていない帳簿があります。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
     ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
     ${ledgers && !stale && !bad.length && html`<div class="note ok">自動バックアップに異常はありません。</div>`}
     <div class="scroll"><table class="broad"><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td class="n">${l.id}</td><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td></tr>`; })}</tbody></table></div>
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>
-    ${others.length > 0 && html`<details><summary>利用者から「控えと一致しない」と連絡があり、ここに警告が出ていないとき</summary><p>その人のブラウザの控えだけが一致していません。本人に帳簿データを書き出してもらい、原因を確認してから、その人の画面の警告を解除してください。</p>
-      <p class="row">${others.map((l) => html`<button data-reset="${l.id}">帳簿${l.id}(${l.email})の警告を解除</button>`)}</p></details>`}`.s;
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、毎月、Google DriveやPCなどにも保存してください。設定と復元の方法は<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>にあります。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
@@ -728,7 +731,7 @@ pages.docs = async (name, q) => {
 /* ---------- 画面遷移 ---------- */
 // メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す。管理者用は管理者にだけ出す
 const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
-const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', 'バックアップ・復元手順'], ['docs/system-overview?admin', 'システム概要書']];
+const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore?admin', '復元手順'], ['docs/system-overview?admin', 'システム概要書']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
