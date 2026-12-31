@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as C from '../public/shared/core.js';
-import { DOC_FIELDS, RESTORE_FIELDS } from '../public/shared/master.js';
+import { DOC_FIELDS } from '../public/shared/master.js';
 import { setupOps } from './helper.mjs';
 
 // 金額はすべて架空
@@ -280,24 +280,20 @@ test('CSV取込: 誤りがあれば行番号を示して拒否する', () => {
 
 test('書類: 記入内容を検査して差し込み、事業者名の変更で消えない', () => {
   const s = new Book().s, save = (data) => C.prepareOp(s, { kind: 'settings', op: 'update', key: 'main', data });
-  const base = { businessName: 'テスト商店' }, record = { date: '2027-04-01', file: 'a|b.json', result: '一致', by: '山田' };
+  const base = { businessName: 'テスト商店' };
   assert.deepEqual(save({ ...base, docs: { manager: ' ' } }).errors, ['変更箇所がありません']);
   assert.match(save({ ...base, docs: { startDate: '2027-02-30' } }).errors.join(), /備付開始日/);
-  assert.match(save({ ...base, docs: { restoreTests: [{ ...record, by: '' }] } }).errors.join(), /復元テスト/);
-  const r = save({ ...base, docs: { startDate: '2027-01-01', manager: '山田', restoreTests: [record], other: 'x' } });
+  const r = save({ ...base, docs: { startDate: '2027-01-01', manager: '山田', other: 'x' } });
   assert.deepEqual(r.errors, []);
   const data = JSON.parse(r.row.data);
-  assert.deepEqual(Object.keys(data.docs), ['startDate', 'manager', 'restoreTests']);
-  const f = C.fillDoc(data, '〔備付開始日〕〔事業者名〕〔制定日〕\n| 〔実施日〕 | 〔使用したファイル〕 |');
+  assert.deepEqual(Object.keys(data.docs), ['startDate', 'manager']);
+  const f = C.fillDoc(data, '〔備付開始日〕〔事業者名〕〔制定日〕');
   assert.equal(f.values['備付開始日'], '2027年1月1日');
   assert.deepEqual(f.missing, ['制定日']);
-  assert.equal(f.src.split('\n')[1], '| 〔実施日0〕 | 〔使用したファイル0〕 |');
-  assert.equal(f.values['使用したファイル0'], 'a|b.json');
-  assert.match(C.fillDoc(base, '| 〔実施日〕 | 〔結果〕 |').src, /記録なし/);
 });
 
 test('書類: ひな形の〔 〕は、コマンド例を除いてすべて記入項目にある', () => {
-  const names = new Set(['事業者名', ...DOC_FIELDS.map((f) => f.name), ...RESTORE_FIELDS.map(([, n]) => n)]), used = new Set();
+  const names = new Set(['事業者名', ...DOC_FIELDS.map((f) => f.name)]), used = new Set();
   for (const doc of ['system-overview', 'operation-manual', 'operating-rules', 'backup-restore']) {
     const src = readFileSync(new URL(`../public/docs/${doc}.md`, import.meta.url), 'utf8').replace(/^```[\s\S]*?^```/gm, '');
     for (const [, n] of src.matchAll(/〔([^〕]*)〕/g)) { assert.ok(names.has(n), `${doc}: ${n}`); used.add(n); }

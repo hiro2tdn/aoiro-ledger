@@ -1,5 +1,5 @@
 import * as C from './shared/core.js';
-import { ACCOUNTS, CATEGORIES, DOC_FIELDS, KESSAN_BY_CATEGORY, RESTORE_RESULTS, SCHEMES, TAX_CODES, defaultScheme } from './shared/master.js';
+import { ACCOUNTS, CATEGORIES, DOC_FIELDS, KESSAN_BY_CATEGORY, SCHEMES, TAX_CODES, defaultScheme } from './shared/master.js';
 
 /* ---------- テンプレート(差込み値は必ずエスケープする) ---------- */
 class Safe { constructor(s) { this.s = s; } }
@@ -557,7 +557,7 @@ pages.backup = () => {
     : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
     <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
     <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「全データを書き出す」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
-    <h2>バックアップファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。年1回以上の復元テストに使います。</p>
+    <h2>バックアップファイルを確認</h2><p>保存したファイルが壊れていないかを検査し、今の帳簿と比べます。帳簿は変わらず、ファイルはサーバーに送りません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
     <h2>書き出したデータの取り込み</h2><p>初期設定の画面で行います。取り込めるのは空の帳簿だけで、今の帳簿は上書きされません。</p>`.s;
   $('#check').addEventListener('change', async (ev) => {
@@ -605,7 +605,7 @@ function markdown(src, values = {}) {
 async function readDoc(name) {
   const res = await fetch(`/docs/${name}.md`).catch(() => null);
   if (!res?.ok) throw new Error('書類を読み込めませんでした。画面を再読込してください。');
-  const { src, values, missing } = C.fillDoc(S.settings, await res.text());
+  const src = await res.text(), { values, missing } = C.fillDoc(S.settings, src);
   return { body: markdown(src, values), missing };
 }
 const DOC_STYLE = `body{max-width:820px;margin:2em auto;padding:0 1em;font-family:sans-serif;line-height:1.7}article+article{break-before:page;margin-top:4em}
@@ -624,18 +624,12 @@ const onDownload = (names, title) => $('#dl').addEventListener('click', async (e
 });
 function docsForm() {
   const d = S.settings.docs ?? {};
-  const testRow = (t = {}) => html`<tr data-t><td><input type="date" data-k="date" aria-label="実施日" value="${t.date}"></td><td><input data-k="file" maxlength="200" aria-label="使用したファイル" value="${t.file}"></td>
-    <td><select data-k="result" aria-label="結果">${opts([['', '選択'], ...RESTORE_RESULTS.map((r) => [r, r])], t.result ?? '')}</select></td><td><input data-k="by" maxlength="200" aria-label="実施者" value="${t.by}"></td></tr>`;
   main.innerHTML = html`<h1>書類の記入内容</h1><p>入力した内容を4つの書類の〔 〕に差し込みます。空欄のまま保存し、後から入力することもできます。</p>
     <form autocomplete="off"><div class="panel docfields">${DOC_FIELDS.map((f) => html`<label class="f">${f.name}<input name="${f.key}" type="${f.type ?? 'text'}" maxlength="200" value="${d[f.key]}"><span class="small">${f.hint}</span></label>`)}</div>
     <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。保存した内容は操作ログに残り、後から消せません。パスワードやトークンの値は入力しないでください。</p>
-    <h2>復元テストの記録</h2><div class="scroll"><table><thead><tr><th>実施日</th><th>使用したファイル</th><th>仕訳件数・期末残高</th><th>実施者</th></tr></thead><tbody id="tests">${(d.restoreTests ?? []).map(testRow)}${testRow()}</tbody></table></div>
-    <p><button type="button" id="addtest">行を追加</button> <span class="muted small">すべて空欄の行は保存しません。</span></p>
     <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
-  $('#addtest').addEventListener('click', () => $('#tests').insertAdjacentHTML('beforeend', testRow().s));
   onSubmit($('form'), async (f) => {
-    const restoreTests = $$('[data-t]').map((tr) => Object.fromEntries($$('[data-k]', tr).map((i) => [i.dataset.k, i.value.trim()]))).filter((t) => Object.values(t).some(Boolean));
-    if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: { ...f, restoreTests } } }], '記入内容を保存しました')) location.hash = '#/docs';
+    if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: f } }], '記入内容を保存しました')) location.hash = '#/docs';
   });
 }
 pages.docs = async (name) => {
