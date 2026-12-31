@@ -102,14 +102,24 @@ test('消費税: 端数処理と特例の要件', () => {
   assert.match(C.schemeCheck(b.s, 2029).warnings.join(), /適用できません/);
 });
 
-test('基準期間: 帳簿の課税売上高(税抜)から判定する', () => {
+test('基準期間: 免税期間の売上は受取全額、課税期間は税抜で判定する', () => {
   const b = new Book(2027);
-  b.add('2027-11-01', sale(10_000_000));
+  b.add('2027-05-01', [['D', '104', 8_000_000], ['C', '401', 8_000_000, 'exempt_period']]);
+  b.add('2027-11-01', sale(2_000_000));
   b.do({ kind: 'year', key: '2029', op: 'create', data: { scheme: '3wari' } });
   assert.equal(C.schemeCheck(b.s, 2029).amount, 10_000_000);
   assert.doesNotMatch(C.schemeCheck(b.s, 2029).warnings.join(), /超える/);
   b.add('2027-12-01', sale(10));
   assert.match(C.schemeCheck(b.s, 2029).warnings.join(), /超える/);
+});
+
+test('免税事業者: 納付税額は0円で、課税区分の使用を警告する', () => {
+  const b = new Book(2027, 'exempt');
+  b.add('2027-05-01', [['D', '104', 1_100_000], ['C', '401', 1_100_000, 'exempt_period']]);
+  const t = C.taxSummary(b.s, 2027);
+  assert.deepEqual([t.selected.total, t.judgeSales, C.taxDraft(b.s, 2027)], [0, 1_100_000, null]);
+  assert.deepEqual(C.schemeCheck(b.s, 2027).warnings, []);
+  assert.match(C.entryWarnings(b.s, entry('2027-06-01', sale(1000)), '2027-06-02').join(), /免税事業者/);
 });
 
 test('決算・繰越: 精算後に貸借が一致し、前年訂正で不一致を検出する', () => {

@@ -206,13 +206,14 @@ export function prepareOp(state, op) {
 
 /** 登録は可能だが確認を促す事項 */
 export function entryWarnings(state, d, today, id = null) {
-  const w = [], opening = d.source === 'opening';
+  const w = [], year = state.years.get(String(d.year)), opening = d.source === 'opening';
   if (d.date > today) w.push('取引日が未来の日付です。');
   if (!id && isLate(today, d.date)) w.push(`入力期限(${inputDeadline(d.date)})を過ぎています。「遅延入力」として記録されます。`);
   if (opening) return w;
   if (!d.partner?.trim()) w.push('取引先が空欄です。取引先で検索できるよう、入力を推奨します。');
   if (entriesOf(state, d.year).some((e) => e.id !== id && e.cur.date === d.date && totalOf(e.cur) === totalOf(d)
     && norm(e.cur.partner) === norm(d.partner) && norm(e.cur.description) === norm(d.description))) w.push('日付・金額・取引先・摘要が同じ仕訳が既にあります(二重登録の可能性)。');
+  if (year?.scheme === 'exempt' && d.lines.some((l) => TAX_CODES[l.tax]?.type)) w.push('免税事業者の年度に課税区分が使われています。');
   for (const s of ['D', 'C']) for (const [code, t] of Object.entries(TAX_CODES)) {
     const ls = side(d, s).filter((l) => l.tax === code);
     if (!t.type || !ls.length) continue;
@@ -321,9 +322,9 @@ export function taxSummary(state, year) {
   };
   return {
     detail: t, r10, r8, national, booked, purchaseTax: t.p10.tax + t.p8.tax,
-    // 基準期間の判定に使う課税売上高
-    judgeSales: r10.net + r8.net + t.s_export.net,
-    schemes: Object.keys(SCHEMES).map(calc), selected: calc(state.years.get(String(year)).scheme),
+    // 基準期間の判定に使う課税売上高。免税期間の売上は税抜きにしない(消費税法基本通達1-4-5)
+    judgeSales: r10.net + r8.net + t.s_export.net + t.exempt_period.net,
+    schemes: ['3wari', 'kani50'].map(calc), selected: calc(state.years.get(String(year)).scheme),
   };
 }
 
@@ -333,9 +334,9 @@ export function schemeCheck(state, year) {
   const amount = y.baseSales ?? (state.years.has(String(base)) ? taxSummary(state, base).judgeSales : null);
   const warnings = [];
   if (year < s.from || year > s.to) warnings.push(`${s.name}は${year}年分には適用できません。`);
-  const limit = `${yen(s.baseLimit / 10000)}万円`;
-  if (amount === null) warnings.push(`${base}年(基準期間)の課税売上高が未入力です。${s.name}を適用できるのは${limit}以下の場合だけです。「年度」画面で入力してください。`);
-  else if (amount > s.baseLimit) warnings.push(`${base}年(基準期間)の課税売上高 ${yen(amount)}円 が${limit}を超えるため、${s.name}は適用できません。`);
+  const limit = s.baseLimit && `${yen(s.baseLimit / 10000)}万円`;
+  if (limit && amount === null) warnings.push(`${base}年(基準期間)の課税売上高が未入力です。${s.name}を適用できるのは${limit}以下の場合だけです。「年度」画面で入力してください。`);
+  else if (limit && amount > s.baseLimit) warnings.push(`${base}年(基準期間)の課税売上高 ${yen(amount)}円 が${limit}を超えるため、${s.name}は適用できません。`);
   return { base, amount, manual: y.baseSales !== null, warnings };
 }
 

@@ -59,6 +59,7 @@ export const ACCOUNTS = [
 
 export const TAX_CODES = {
   none: { name: '対象外' },
+  exempt_period: { name: '対象外(免税期間の売上)' },
   s10: { name: '課税売上10%', type: 'sale', pct: 10 },
   s8: { name: '課税売上8%(軽減)', type: 'sale', pct: 8 },
   s_export: { name: '免税売上(輸出等)' },
@@ -70,5 +71,6 @@ export const TAX_CODES = {
 export const SCHEMES = {
   '3wari': { name: '3割特例', deduct: 70, from: 2027, to: 2028, baseLimit: 10_000_000 },
   kani50: { name: '簡易課税(みなし仕入率50%)', deduct: 50, from: 1989, to: 9999, baseLimit: 50_000_000 },
+  exempt: { name: '免税事業者', deduct: 100, from: 0, to: 9999 },
 };
 export const DEFAULT_SCHEME = 'kani50';
