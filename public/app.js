@@ -1,5 +1,5 @@
 import * as C from './shared/core.js';
-import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, SCHEMES, TAX_CODES, defaultScheme } from './shared/master.js';
+import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, SCHEMES, TAX_CODES, DEFAULT_SCHEME } from './shared/master.js';
 
 /* ---------- テンプレート(差込み値は必ずエスケープする) ---------- */
 class Safe { constructor(s) { this.s = s; } }
@@ -136,12 +136,10 @@ pages.setup = () => {
   <form class="panel"><div class="row">
     <label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60"></label>
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
-    <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
+    <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(DEFAULT_SCHEME)}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
   ${!practice && html`<h2>先に試したいとき</h2><p>練習モードなら、本番の帳簿に何も残さずに試せます。</p><p><button data-practice="start">練習モードを始める</button></p>`}`.s;
-  const f = $('form');
-  f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
-  onSubmit(f, async (d) => {
+  onSubmit($('form'), async (d) => {
     const ops = [{ kind: 'settings', op: 'create', data: { businessName: d.businessName } }, { kind: 'year', op: 'create', key: d.year, data: { scheme: d.scheme } },
       ...ACCOUNTS.map((a) => ({ kind: 'account', op: 'create', key: a.code, data: a }))];
     if (await commit(ops, '帳簿を作成しました')) { await load(); location.hash = '#/years'; }
@@ -154,13 +152,6 @@ function statusBox() {
   ${over.length > 0 && html`<div class="note bad">取引がなく、月初の取引の入力期限も過ぎている月: ${over.map((m) => m.month).slice(-12).join('、')}</div>`}
   ${soon.length > 0 && html`<div class="note warn">取引がまだ入力されていない月: ${soon.map((m) => `${m.month}(月初の取引は${m.deadline}まで)`).join('、')}</div>`}`;
 }
-/** 月別売上の棒グラフ。CSPでstyle属性を使えないため、高さはSVGの属性で指定する。 */
-function salesChart(monthly) {
-  const xs = monthly.map((m) => m.sales), max = Math.max(...xs, 0), top = xs.indexOf(max);
-  return html`<figure class="chart"><figcaption>月別の売上 <a href="#/kessan">表で見る</a></figcaption>
-    ${max ? html`<div class="bars">${xs.map((n, i) => { const h = Math.max(n, 0) / max * 100; return html`<div class="bar" tabindex="0" role="img" aria-label="${i + 1}月 ${yen(n)}円">
-      <span class="tip ${i === top ? 'top' : ''}">${yen(n)}円</span><svg width="100%" height="100%" aria-hidden="true"><rect x="0" y="${100 - h}%" width="100%" height="${h}%" rx="3"/></svg><span class="m">${i + 1}<i>月</i></span></div>`; })}</div>` : html`<p class="muted">${year}年の売上はまだありません。</p>`}</figure>`;
-}
 const backupStale = () => !practice && (!backup || Date.now() - Date.parse(backup.checkedAt) > 3 * 86400000);
 
 pages[''] = () => {
@@ -170,8 +161,8 @@ pages[''] = () => {
   if (backupStale()) warns.unshift('自動バックアップが3日以上確認できていません。「バックアップ」画面を確認してください。');
   main.innerHTML = html`<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
     ${warnBox(warns)}
-    <section class="overview"><div class="pl"><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p>
-      <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></div>${salesChart(k.monthly)}</section>
+    <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
+      <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
     <h2>入力状況</h2>${statusBox()}
     <p>遅延入力の仕訳: ${st.late ? html`<a href="#/journal?late=1&all=1">${st.late}件</a>` : '0件'}</p>
     <h2>最近入力した仕訳</h2>${journalTable(C.entriesOf(S, year).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 8))}`.s;
@@ -229,8 +220,7 @@ function entryForm(src, editing = null) {
     } else {
       l[k] = ev.target.value;
       if (k === 'account' && !opening) {
-        const def = S.accounts.get(l.account)?.defaultTax ?? 'none';
-        l.tax = S.years.get(String(y)).scheme === 'exempt' && TAX_CODES[def].type ? (TAX_CODES[def].type === 'sale' ? 'exempt_period' : 'none') : def;
+        l.tax = S.accounts.get(l.account)?.defaultTax ?? 'none';
         $('[data-k=tax]', row).value = l.tax;
       }
     }
@@ -354,10 +344,10 @@ pages.tax = () => {
     <h2>課税売上高</h2><table class="narrow"><thead><tr><th>区分</th><th class="n">税抜売上</th><th class="n">仮受消費税</th><th class="n">課税標準額(千円未満切捨て)</th></tr></thead><tbody>
     ${[['課税売上10%', t.r10], ['課税売上8%(軽減)', t.r8]].map(([n, r]) => html`<tr><td>${n}</td><td class="n">${yen(r.net)}</td><td class="n">${yen(r.tax)}</td><td class="n">${yen(r.base)}</td></tr>`)}
     <tr class="total"><td>計</td><td class="n">${yen(t.r10.net + t.r8.net)}</td><td class="n">${yen(t.booked)}</td><td class="n">${yen(t.r10.base + t.r8.base)}</td></tr></tbody></table>
-    <dl><dt>免税売上(輸出等)</dt><dd>${yen(t.detail.s_export.net)}円</dd><dt>免税期間の売上</dt><dd>${yen(t.detail.exempt_period.net)}円</dd><dt>仮払消費税</dt><dd>${yen(t.purchaseTax)}円</dd><dt>基準期間(${b.base}年)の課税売上高</dt><dd>${b.amount === null ? '未入力' : `${yen(b.amount)}円(${b.manual ? '手入力' : '帳簿から集計'})`}</dd></dl>
+    <dl><dt>免税売上(輸出等)</dt><dd>${yen(t.detail.s_export.net)}円</dd><dt>仮払消費税</dt><dd>${yen(t.purchaseTax)}円</dd><dt>基準期間(${b.base}年)の課税売上高</dt><dd>${b.amount === null ? '未入力' : `${yen(b.amount)}円(${b.manual ? '手入力' : '帳簿から集計'})`}</dd></dl>
     <h2>納付税額の試算</h2><div class="scroll"><table class="narrow"><thead><tr><th></th>${t.schemes.map((s) => html`<th class="n">${s.name}${s.key === sel.key && '(選択中)'}</th>`)}</tr></thead><tbody>
     ${rows3.map(([n, f]) => html`<tr><td>${n}</td>${t.schemes.map((s) => html`<td class="n">${yen(f(s))}</td>`)}</tr>`)}<tr class="total"><td>納付税額 合計</td>${t.schemes.map((s) => html`<td class="n">${yen(s.total)}</td>`)}</tr>
-    <tr><td>適用できる年分</td>${t.schemes.map((s) => html`<td class="n">${s.to === 9999 ? '届出が必要' : `${s.key === '2wari' ? '' : `${s.from}〜`}${s.to}年${s.key === '2wari' ? 'まで' : ''}`}</td>`)}</tr></tbody></table></div>
+    <tr><td>適用できる年分</td>${t.schemes.map((s) => html`<td class="n">${s.to === 9999 ? '届出が必要' : `${s.from}〜${s.to}年`}</td>`)}</tr></tbody></table></div>
     <p class="muted small">国税・地方税をそれぞれ百円未満切捨てで計算するため、「仮受消費税×割合」より少し小さくなることがあります。貸倒れ、売上返還、中間納付、一般課税には対応していません。確定額は申告書作成コーナーの結果を使ってください。</p>
     <h2>決算整理仕訳</h2>${d ? html`<p>仮受・仮払消費税を精算し、納付税額(${sel.name}: ${yen(sel.total)}円)を未払消費税に計上する仕訳を作ります。差額は雑収入(不足時は雑費)になります。すべての取引を入力した後に実行してください。</p><p><button id="draft" class="primary">仕訳入力に反映</button></p>` : html`<p class="muted">精算する仮受・仮払消費税の残高はありません。</p>`}`.s;
   $('#draft')?.addEventListener('click', () => { draft = d; location.hash = '#/new'; });
@@ -424,7 +414,7 @@ pages.years = () => {
       <label class="f">基準期間(${y - 2}年)の課税売上高<input class="amt" name="baseSales" inputmode="numeric" placeholder="${ys.includes(y - 2) ? '帳簿から集計' : '未入力'}" value="${yen(v.baseSales)}"></label><button>設定を保存</button></div></form>
       <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>` : st === 'stale' ? html`<button class="primary" data-carry="${y}">最新の${y - 1}年期末残高に訂正</button>` : st === 'na' && !o ? html`<button data-open="${y}">開始残高を入力</button>` : ''}</p></section>`;
   })}
-  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
+  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(DEFAULT_SCHEME)}</select></label><button class="primary">${next}年度を追加して残高を繰越</button></div></form>
   <p class="muted small">繰越後に前年の仕訳を訂正した場合は「前年期末と不一致」と表示されます。訂正を実行すると、開始残高の仕訳に履歴が残ります。経理方式は税抜経理です。</p>
   <h2>事業者名</h2><form id="biz" class="panel"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
   const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してから繰越すことを推奨します。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
@@ -471,22 +461,12 @@ pages.backup = () => {
   main.innerHTML = html`<h1>バックアップ</h1>${backupStale() ? html`<div class="note bad">${backup ? '自動バックアップが3日以上確認できていません。Cloudflareの管理画面でCronの実行履歴を確認してください。' : 'バックアップはまだ作成されていません。毎日 3:15 に自動で作成されます。'}</div>` : html`<div class="note ok">自動バックアップは正常です。</div>`}
     <dl><dt>最終確認</dt><dd>${backup ? dt(backup.checkedAt) : '—'}</dd><dt>最終保存</dt><dd>${backup ? dt(backup.savedAt) : '—'}</dd><dt>保存先(Workers KV)</dt><dd>${backup?.key ?? '—'}</dd><dt>未保存の操作</dt><dd>${Math.max(behind, 0)}件</dd></dl>
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button><button id="dl">この端末へダウンロード</button></p>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「この端末へダウンロード」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
-    <h2>ファイルの検査</h2><p>バックアップファイルが壊れていないか確認します。選んだファイルは送信されません。</p><input type="file" id="file" accept=".json" aria-label="検査するバックアップファイル"><div id="result"></div>`.s;
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「この端末へダウンロード」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try { backup = (await api('/api/backup', {})).backup; toast('バックアップしました'); route(); } catch (e) { ev.target.disabled = false; alertBox(e.message); }
   });
   $('#dl').addEventListener('click', () => download(`ledger-${today()}.json`, JSON.stringify(C.makeBackup(rows, C.jstNow())), 'application/json'));
-  $('#file').addEventListener('change', async (ev) => {
-    let out;
-    try {
-      const b = JSON.parse(await ev.target.files[0].text()), st = C.checkBackup(b);
-      const same = b.rows.every((r, i) => rows[i] && JSON.stringify(r) === JSON.stringify(rows[i]));
-      out = html`<div class="note ${same ? 'ok' : 'warn'}">ファイルは正常です(${dt(b.exported_at)}作成、操作ログ${b.count}件、仕訳${C.entriesOf(st).length}件)。${same ? '現在の帳簿の記録と一致しています。' : '現在の帳簿の記録と異なる内容が含まれています。別の帳簿のファイルでないか確認してください。'}</div>`;
-    } catch (e) { out = html`<div class="note bad">${e instanceof SyntaxError ? 'JSONとして読み取れません' : e.message}</div>`; }
-    $('#result').innerHTML = out.s;
-  });
 };
 
 /* 練習モード */

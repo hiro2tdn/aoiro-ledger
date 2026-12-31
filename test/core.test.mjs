@@ -92,23 +92,24 @@ test('消費税: 端数処理と特例の要件', () => {
   const t = C.taxSummary(b.s, 2027);
   assert.equal(t.r10.base, 1501000);
   assert.equal(t.national, 117078); // 1,501,000 × 7.8%
-  assert.deepEqual(t.schemes.map((s) => [s.nationalDue, s.localDue]), [[23400, 6600], [35100, 9900], [58500, 16500]]);
+  assert.deepEqual(t.schemes.map((s) => [s.nationalDue, s.localDue]), [[35100, 9900], [58500, 16500]]);
   assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /未入力/);
   b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '3wari', baseSales: 10_000_000 } });
   assert.deepEqual(C.schemeCheck(b.s, 2027).warnings, []);
-  b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '2wari', baseSales: 10_000_001 } });
-  assert.equal(C.schemeCheck(b.s, 2027).warnings.length, 2);
+  b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '3wari', baseSales: 10_000_001 } });
+  assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /超える/);
+  b.do({ kind: 'year', key: '2029', op: 'create', data: { scheme: '3wari', baseSales: 0 } });
+  assert.match(C.schemeCheck(b.s, 2029).warnings.join(), /適用できません/);
 });
 
-test('基準期間: 免税期間の売上は受取全額、課税期間は税抜で判定する', () => {
-  const b = new Book(2026, '2wari');
-  b.add('2026-05-01', [['D', '104', 8_000_000], ['C', '401', 8_000_000, 'exempt_period']]);
-  b.add('2026-11-01', sale(2_000_000));
-  b.do({ kind: 'year', key: '2027', op: 'create', data: { scheme: '3wari' } }, { kind: 'year', key: '2028', op: 'create', data: { scheme: '3wari' } });
-  assert.equal(C.schemeCheck(b.s, 2028).amount, 10_000_000);
-  assert.deepEqual(C.schemeCheck(b.s, 2028).warnings, []);
-  b.add('2026-12-01', sale(10));
-  assert.match(C.schemeCheck(b.s, 2028).warnings.join(), /超える/);
+test('基準期間: 帳簿の課税売上高(税抜)から判定する', () => {
+  const b = new Book(2027);
+  b.add('2027-11-01', sale(10_000_000));
+  b.do({ kind: 'year', key: '2029', op: 'create', data: { scheme: '3wari' } });
+  assert.equal(C.schemeCheck(b.s, 2029).amount, 10_000_000);
+  assert.doesNotMatch(C.schemeCheck(b.s, 2029).warnings.join(), /超える/);
+  b.add('2027-12-01', sale(10));
+  assert.match(C.schemeCheck(b.s, 2029).warnings.join(), /超える/);
 });
 
 test('決算・繰越: 精算後に貸借が一致し、前年訂正で不一致を検出する', () => {
