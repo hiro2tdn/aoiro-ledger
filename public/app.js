@@ -642,10 +642,10 @@ pages.backup = () => {
   const [cls, name] = bad.length ? ['bad', '控えと不一致'] : stale.length ? ['bad', '保存できていません'] : checked ? ['ok', '正常'] : ['', '次の自動実行を待っています'];
   main.innerHTML = html`<h1>バックアップ</h1><p>利用者全員のデータを、毎日 3:15 に自動で保存します。</p>${!ledgers && LIST_ERROR}
     ${stale.length > 0 && html`<div class="note bad">3日以上、自動バックアップを確認できていません${stale.length < used.length && `(${stale.map((l) => l.email).join('、')})`}。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
-    ${bad.map((l) => html`<div class="note bad"><p>${l.email} の帳簿の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
+    ${bad.map((l) => html`<div class="note bad"><p>${l.email} の帳簿の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
     ${ledgers && html`<dl><dt>状態</dt><dd class="state ${cls}">${name}</dd><dt>最終確認</dt><dd>${checked ? dt(checked) : '—'}</dd><dt>最終保存</dt><dd>${saved ? dt(saved) : '—'}</dd></dl>`}
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、Google Driveにも毎月保存します(設定方法は<a href="https://github.com/hiro2tdn/aoiro-ledger#google-driveへの自動保存" target="_blank" rel="noopener">README</a>)。復元の方法は<a href="#/docs/backup-restore">復元手順</a>にあります。</p>`.s;
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。アカウントが使えなくなる場合に備え、Google Driveにも毎月保存します(設定方法は<a href="https://github.com/hiro2tdn/aoiro-ledger#google-driveへの自動保存" target="_blank" rel="noopener">README</a>)。復元の方法は<a href="#/docs/backup-restore?admin">復元手順</a>にあります。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     try {
@@ -661,7 +661,7 @@ pages.backup = () => {
 };
 
 /* 同梱文書(簡易Markdown) */
-const DOCS = { 'system-overview': 'システム概要書', 'operation-manual': '操作説明書', 'operating-rules': '運用規程' };
+const DOCS = { 'system-overview': 'システム概要書', 'operation-manual': '操作説明書', 'operating-rules': '運用規程', 'backup-restore': '復元手順' };
 /** values は〔 〕に差し込む値。表の区切りなどと混ざらないよう、変換した後に差し込む。 */
 function markdown(src, values = {}) {
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
@@ -710,15 +710,15 @@ function docsForm() {
     if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: f } }], '記入内容を保存しました')) location.hash = '#/docs';
   });
 }
-pages.docs = async (name) => {
-  const admin = name === 'backup-restore'; // 管理者用の手順。税務調査で示す書類ではないので、本文だけを出す
+pages.docs = async (name, q) => {
+  const admin = ME.admin && q.has('admin') && name === 'backup-restore'; // 管理者メニューから開いたときは、本文だけを出す。記入・ダウンロード・印刷は利用者用の画面で行う
   if (name === 'edit') return docsForm();
-  if (!DOCS[name] && !admin) {
+  if (!DOCS[name]) {
     const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
     main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力しておけば、この画面でいつでも表示・印刷できます。ダウンロードは必要なときだけで構いません。</p>
       ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
       <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を入力</a><button id="dl" class="${empty.length ? '' : 'primary'}">まとめてダウンロード</button></p>
-      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s;
+      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a>${k === 'backup-restore' && '(アプリの管理者が行う作業の手順)'}</li>`)}</ul>`.s;
     onDownload(Object.keys(DOCS), 'システム関係書類');
     return;
   }
@@ -726,7 +726,7 @@ pages.docs = async (name) => {
   let d;
   try { d = await readDoc(name); } catch (e) { d = { body: esc(e.message), missing: [] }; }
   if (location.hash !== at) return; // 読み込み中に別の画面へ移った
-  main.innerHTML = html`${!admin && html`<div class="row between no-print"><a href="#/docs">書類の一覧</a><div class="row"><a class="btn" href="#/docs/edit">記入内容を入力</a><button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>`}
+  main.innerHTML = html`${!admin && html`<div class="row between no-print"><a href="#/docs">書類の一覧</a><div class="row"><button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>`}
     ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
   if (admin) return;
   onDownload([name], DOCS[name]);
@@ -736,7 +736,7 @@ pages.docs = async (name) => {
 /* ---------- 画面遷移 ---------- */
 // メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す。管理者用は管理者にだけ出す
 const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
-const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore', '復元手順']];
+const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore?admin', '復元手順']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
@@ -745,7 +745,8 @@ $('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('o
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
-  const current = ['docs/operation-manual', 'docs/backup-restore'].includes(path) ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
+  // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
+  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
   const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
   // 管理者が対応する異常は、利用者用の画面には内容を出さず、印だけを付ける
   const attention = !admin && ready && needsAdmin();
@@ -761,7 +762,7 @@ function route() {
   $('#switch').href = admin ? '#/' : mismatch || attention ? '#/backup' : '#/users';
   $('#switch').innerHTML = html`${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}`.s;
   $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}`.s;
-  const denied = !ME.admin && ADMIN_NAV.some((n) => n[0] === current); // サーバーでも拒否する
+  const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   (ready || admin ? (Object.hasOwn(pages, name) && name !== 'setup' && !denied ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
 window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
