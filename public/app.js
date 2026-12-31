@@ -636,7 +636,7 @@ pages.docs = async (name) => {
   if (name === 'edit') return docsForm();
   if (!DOCS[name]) {
     const empty = DOC_FIELDS.filter((f) => !S.settings.docs?.[f.key]).map((f) => f.name);
-    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力してからダウンロードし、Google DriveやPCなどに保管してください。</p>
+    main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。記入内容を入力しておけば、この画面でいつでも表示・印刷できます。ダウンロードは必要なときだけで構いません。</p>
       ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
       <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を入力</a><button id="dl" class="${empty.length ? '' : 'primary'}">4つの書類をまとめてダウンロード</button></p>
       <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a></li>`)}</ul>`.s;
