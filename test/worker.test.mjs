@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
+import { makeBackup } from '../public/shared/core.js';
 import { setupOps } from './helper.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'ledger-test-')), PORT = 18787, URL_ = `http://localhost:${PORT}`;
@@ -88,6 +89,38 @@ test('登録・競合・検証・バックアップ・復元', async () => {
   assert.deepEqual([s2.key, s2.savedAt], [s1.key, s1.savedAt]);
   await commit(n + 4, [sale(900)]);
   assert.notEqual((await call('/api/backup', { jwt, body: {} })).json.backup.key, s1.key);
+
+  // 指紋導入前の状態からは、保存済みのバックアップを控えにする
+  const kv = (...a) => wr(['kv', 'key', ...a, '--binding', 'BACKUP', '--local', '--persist-to', dir]);
+  const backup = async (body = {}) => (await call('/api/backup', { jwt, body })).json.backup;
+  const good = await backup(), { hash: _h, mismatch: _m, resets: _r, ...legacy } = good;
+  kv('put', 'status.json', JSON.stringify(legacy));
+  assert.deepEqual([(await backup()).mismatch, (await backup()).hash], [null, good.hash]);
+  kv('put', 'status.json', JSON.stringify(legacy));
+  // トリガーを外した直接の書き換えを検出し、理由を付けて解除するまで警告を残す
+  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', "DROP TRIGGER log_no_update; UPDATE log SET at = '2020-01-01T00:00:00+09:00' WHERE seq = 1"]);
+  const bad1 = await backup();
+  assert.deepEqual([bad1.mismatch.seq, bad1.mismatch.hash, bad1.mismatch.key], [good.seq, good.hash, good.key]);
+  assert.notEqual(bad1.key, good.key);
+  assert.equal((await backup()).mismatch.hash, good.hash);
+  assert.notEqual((await cron()).status, 200);
+  const fixed = await backup({ reason: 'テスト' });
+  assert.deepEqual([fixed.mismatch, fixed.resets.length, fixed.resets[0].reason], [null, 1, 'テスト']);
+  assert.equal((await cron()).status, 200);
+
+  // 取り込みは空の帳簿だけ。壊れたファイルは拒否する
+  const imp = (body, o = {}) => call('/api/import', { jwt, body, ...o });
+  assert.equal((await imp(bk.json)).status, 409);
+  assert.equal((await imp({ ...bk.json, hash: 'x' })).status, 422);
+  assert.equal((await imp(bk.json, { jwt: svc })).status, 403);
+  wr(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--command', 'DROP TRIGGER log_no_delete; DELETE FROM log']);
+  // 分割されても順序と内容が保たれる
+  const many = structuredClone(bk.json.rows), last = many.find((r) => r.kind === 'entry');
+  for (let i = 0; i < 2500; i++) many.push({ ...last, seq: many.length + 1, key: `2027-${1000 + i}` });
+  const big = await makeBackup(many, 'x');
+  const done = await imp(big);
+  assert.deepEqual([done.status, done.json.count], [200, many.length], done.text);
+  assert.deepEqual((await call('/api/log', { jwt })).json.rows, many);
 
   // 復元の往復
   const file = join(dir, 'b.json'), sql = join(dir, 'r.sql'), dir2 = join(dir, 'restored');

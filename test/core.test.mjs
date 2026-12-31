@@ -184,14 +184,24 @@ test('減価償却の計算欄', () => {
   assert.deepEqual([k.depr[0].book, k.deprTotal, k.deprBooked], [325000, 60000, 0]);
 });
 
-test('バックアップ: 欠落・改変を検出する', () => {
+test('バックアップ: 欠落・改変を検出する', async () => {
   const b = new Book(); b.add('2027-01-05', sale(1000)); b.add('2027-01-06', sale(1000));
-  const f = () => structuredClone(C.makeBackup(b.rows, 'x'));
-  assert.equal(C.entriesOf(C.checkBackup(f())).length, 2);
-  let x = f(); x.rows.pop(); assert.throws(() => C.checkBackup(x), /件数/);
-  x = f(); x.rows.splice(5, 1); x.count--; assert.throws(() => C.checkBackup(x), /連続/);
-  x = f(); x.rows.at(-1).data = x.rows.at(-1).data.replace('1100', '1101'); assert.throws(() => C.checkBackup(x), /貸借/);
+  const f = () => C.makeBackup(b.rows, 'x').then(structuredClone);
+  assert.equal(C.entriesOf(await C.checkBackup(await f())).length, 2);
+  const old = await f(); delete old.hash; await C.checkBackup(old);
+  let x = await f(); x.rows.pop(); await assert.rejects(() => C.checkBackup(x), /件数/);
+  x = await f(); delete x.hash; x.rows.splice(5, 1); x.count--; await assert.rejects(() => C.checkBackup(x), /連続/);
+  x = await f(); delete x.hash; x.rows.at(-1).data = x.rows.at(-1).data.replace('1100', '1101'); await assert.rejects(() => C.checkBackup(x), /貸借/);
   assert.match(C.journalCsv(b.s, C.entriesOf(b.s)), /^\ufeff仕訳番号/);
+  // 貸借をそろえた書き換えも指紋で検出する
+  x = await f(); x.rows.at(-1).data = x.rows.at(-1).data.replaceAll('1000', '2000').replaceAll('1100', '2100');
+  await assert.rejects(C.checkBackup(x), /指紋/);
+  const mark = { seq: old.rows.length, hash: await C.logHash(old.rows) };
+  assert.equal(C.firstDiff(old.rows, x.rows), old.rows.length);
+  b.add('2027-01-07', sale(1000));
+  assert.equal(C.firstDiff(old.rows, b.rows), null);
+  assert.equal(await C.matchesMark(b.rows, mark), true);
+  assert.equal(await C.matchesMark(b.rows.slice(0, 5), mark), false);
 });
 
 test('CSV取込: 複数行・引用符・開始残高を読み、警告をまとめる', () => {

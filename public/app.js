@@ -18,6 +18,9 @@ const main = $('#main');
 // 練習モードのデータはこのタブの sessionStorage だけに置き、サーバーへは送らない
 const PRACTICE = 'practice';
 let practice = sessionStorage.getItem(PRACTICE) !== null;
+// 操作ログの指紋の控え。サーバー側の控えとは別に、このブラウザにも残す
+const MARK = 'logMark';
+let mismatch = null;
 let rows = [], S = C.emptyState(), backup = null, year = null, draft = null;
 const today = () => C.jstNow().slice(0, 10);
 
@@ -30,12 +33,25 @@ async function api(path, body) {
   if (!res.ok || !data) throw Object.assign(new Error(data?.error ?? '応答が不正です。画面を再読込してください。'), { stale: data?.stale });
   return data;
 }
+async function saveMark() {
+  if (practice || mismatch) return;
+  try { localStorage.setItem(MARK, JSON.stringify({ seq: rows.length, hash: await C.logHash(rows) })); } catch (e) { console.warn(e); }
+}
+/** 控えの時点までの操作ログが変わっていないか確認し、変わっていなければ控えを進める。 */
+async function verifyLog(mark) {
+  mismatch = null;
+  if (practice) return;
+  for (const m of [backup?.mismatch, backup?.hash && backup, mark]) if (m && !await C.matchesMark(rows, m)) { mismatch = m; return; }
+  await saveMark();
+}
 async function load(asPractice = practice) {
+  const mark = JSON.parse(localStorage.getItem(MARK)); // 他のタブの登録と前後しないよう、通信の前に読む
   const d = asPractice ? { rows: JSON.parse(sessionStorage.getItem(PRACTICE)), backup: null } : await api('/api/log');
   practice = asPractice;
   $('#practice').hidden = !practice;
   document.title = practice ? '【練習】青色帳簿' : '青色帳簿';
   rows = d.rows; backup = d.backup; S = C.buildState(rows);
+  await verifyLog(mark);
   const years = [...S.years.keys()].sort();
   if (!S.years.has(String(year))) {
     const saved = localStorage.getItem('year'), now = today().slice(0, 4);
@@ -61,6 +77,7 @@ async function commit(ops, message) {
   try {
     const r = practice ? practiceCommit(ops) : await api('/api/commit', { baseSeq: S.seq, ops });
     for (const x of r.rows) { rows.push(x); C.applyRow(S, x); }
+    await saveMark();
     toast(message);
     return r.rows;
   } catch (e) {
@@ -129,6 +146,21 @@ function journalTable(entries) {
 /* ---------- 画面 ---------- */
 const pages = {};
 
+async function importFile(content) {
+  let b;
+  try { b = JSON.parse(content); } catch { throw new Error('書き出したファイル(JSON)ではありません'); }
+  const st = await C.checkBackup(b);
+  if (!st.years.size) throw new Error('ファイルに帳簿のデータがありません');
+  const ok = await dialog(html`<h3>取り込みますか</h3><dl><dt>事業者名</dt><dd>${st.settings.businessName}</dd><dt>会計年度</dt><dd>${[...st.years.keys()].sort().join('、')}</dd><dt>仕訳</dt><dd>${C.entriesOf(st).length}件</dd><dt>操作ログ</dt><dd>${b.rows.length}件</dd><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
+    ${practice ? html`<p>練習モードに取り込みます。本番の帳簿は変わりません。</p>` : html`<p>本番の帳簿に取り込みます。取り込んだ後にまとめて消すことはできません。</p>`}`, { ok: '取り込む' });
+  if (!ok) return;
+  if (practice) {
+    try { sessionStorage.setItem(PRACTICE, JSON.stringify(b.rows)); } catch { throw new Error('データが大きすぎて、練習モードには取り込めません'); }
+  } else await api('/api/import', b);
+  await load();
+  toast('取り込みました');
+  if (location.hash.replace(/^#\/?/, '')) location.hash = '#/'; else route();
+}
 pages.setup = () => {
   const y = 2026; // 2026年分から使用する
   main.innerHTML = html`<h1>初期設定</h1>
@@ -138,6 +170,8 @@ pages.setup = () => {
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
+  <h2>書き出したデータを取り込む</h2><p>「バックアップ」画面で書き出したファイルから、登録日時や訂正・取消の履歴も含めて帳簿全体を取り込みます。</p>
+  <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p>
   ${!practice && html`<h2>先に試したいとき</h2><p>練習モードなら、本番の帳簿に何も残さずに試せます。</p><p><button data-practice="start">練習モードを始める</button></p>`}`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
@@ -145,6 +179,12 @@ pages.setup = () => {
     const ops = [{ kind: 'settings', op: 'create', data: { businessName: d.businessName } }, { kind: 'year', op: 'create', key: d.year, data: { scheme: d.scheme } },
       ...ACCOUNTS.map((a) => ({ kind: 'account', op: 'create', key: a.code, data: a }))];
     if (await commit(ops, '帳簿を作成しました')) { await load(); location.hash = '#/years'; }
+  });
+  $('#import').addEventListener('change', async (ev) => {
+    const input = ev.target, file = input.files[0];
+    if (!file) return;
+    input.disabled = true;
+    try { await importFile(await file.text()); } catch (e) { await alertBox(e.message); } finally { input.disabled = false; input.value = ''; }
   });
 };
 
@@ -161,7 +201,7 @@ pages[''] = () => {
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度」画面で繰越をやり直してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度」画面で繰越してください。`);
   if (backupStale()) warns.unshift('自動バックアップが3日以上確認できていません。「バックアップ」画面を確認してください。');
-  main.innerHTML = html`<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
+  main.innerHTML = html`${mismatch && html`<div class="note bad">操作ログが以前の控えと一致しません。<a href="#/backup">「バックアップ」画面</a>で確認してください。</div>`}<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
@@ -504,13 +544,25 @@ pages.backup = () => {
   const behind = backup ? rows.length - backup.seq : rows.length;
   main.innerHTML = html`<h1>バックアップ</h1>${backupStale() ? html`<div class="note bad">${backup ? '自動バックアップが3日以上確認できていません。Cloudflareの管理画面でCronの実行履歴を確認してください。' : 'バックアップはまだ作成されていません。毎日 3:15 に自動で作成されます。'}</div>` : html`<div class="note ok">自動バックアップは正常です。</div>`}
     <dl><dt>最終確認</dt><dd>${backup ? dt(backup.checkedAt) : '—'}</dd><dt>最終保存</dt><dd>${backup ? dt(backup.savedAt) : '—'}</dd><dt>保存先(Workers KV)</dt><dd>${backup?.key ?? '—'}</dd><dt>未保存の操作</dt><dd>${Math.max(behind, 0)}件</dd></dl>
-    <p class="row"><button class="primary" id="run">今すぐバックアップ</button><button id="dl">この端末へダウンロード</button></p>
-    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「この端末へダウンロード」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>`.s;
+    <p class="row"><button class="primary" id="run">今すぐバックアップ</button><button id="dl">全データを書き出す</button></p>
+    <h2>改ざんの確認</h2>
+    ${mismatch ? html`<div class="note bad"><p>操作ログの1〜${mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${mismatch.key && html`<p>変わる前のバックアップ: ${mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「6. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" id="reset">原因を確認したので警告を解除</button></p></div>`
+    : html`<div class="note ok">控えを取った時点から、操作ログは変わっていません。</div>`}
+    <dl><dt>操作ログの件数</dt><dd>${rows.length}件</dd><dt>現在の指紋</dt><dd class="hash" id="hash"></dd></dl>
+    <p>自動バックアップは帳簿と同じCloudflareアカウント内に保存されます。月1回の入力後に「全データを書き出す」を行い、PCやNASにも保存してください。取得の自動化と復元の方法は<a href="#/docs/backup-restore">バックアップ・復元手順</a>にあります。</p>
+    <h2>書き出したデータの取り込み</h2><p>取り込めるのは空の帳簿だけです。今の帳簿は上書きされません。内容を確かめるには、<a href="#/practice">練習モード</a>を始め、初期設定の画面でファイルを選びます。</p>`.s;
   $('#run').addEventListener('click', async (ev) => {
     ev.target.disabled = true;
-    try { backup = (await api('/api/backup', {})).backup; toast('バックアップしました'); route(); } catch (e) { ev.target.disabled = false; alertBox(e.message); }
+    try { await api('/api/backup', {}); await load(); toast('バックアップしました'); route(); } catch (e) { ev.target.disabled = false; alertBox(e.message); }
   });
-  $('#dl').addEventListener('click', () => download(`ledger-${today()}.json`, JSON.stringify(C.makeBackup(rows, C.jstNow())), 'application/json'));
+  $('#dl').addEventListener('click', async () => download(`ledger-${today()}.json`, JSON.stringify(await C.makeBackup(rows, C.jstNow())), 'application/json'));
+  $('#reset')?.addEventListener('click', async () => {
+    const reason = await dialog(html`<h3>警告を解除しますか</h3><p>今の内容を新しい控えにします。解除の日時と理由は記録に残ります。</p>`, { ok: '解除する', danger: true, reason: true });
+    if (!reason) return;
+    try { await api('/api/backup', { reason }); localStorage.removeItem(MARK); await load(); toast('警告を解除しました'); route(); } catch (e) { alertBox(e.message); }
+  });
+  const hashBox = $('#hash');
+  C.logHash(rows).then((h) => { hashBox.textContent = h; });
 };
 
 /* 練習モード */
