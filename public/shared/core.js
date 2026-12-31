@@ -11,6 +11,15 @@ export function isDate(s) {
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
+/** 入力された日付(2027/1/31、2027-01-31、2027年1月31日、20270131)を YYYY-MM-DD にする。日付でなければ null。 */
+export function parseDate(s) {
+  const t = String(s ?? '').normalize('NFKC').replace(/\s+/g, '');
+  const m = t.match(/^(\d{4})(\d{2})(\d{2})$/) ?? t.match(/^(\d{4})([/.-])(\d{1,2})\2(\d{1,2})$/)?.filter((_, i) => i !== 2) ?? t.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+  const iso = m && `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return isDate(iso) ? iso : null;
+}
+/** 画面に表示する日付・年月(2027/01/31) */
+export const showDate = (s) => String(s ?? '').replaceAll('-', '/');
 export function addMonths(date, n) {
   const [y, m, d] = date.split('-').map(Number);
   const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
@@ -216,7 +225,7 @@ export function prepareOp(state, op) {
 export function entryWarnings(state, d, today, id = null) {
   const w = [], year = state.years.get(String(d.year)), opening = d.source === 'opening';
   if (d.date > today) w.push('取引日が未来の日付です。');
-  if (!id && isLate(today, d.date)) w.push(`入力期限(${inputDeadline(d.date)})を過ぎています。「遅延入力」として記録されます。`);
+  if (!id && isLate(today, d.date)) w.push(`入力期限(${showDate(inputDeadline(d.date))})を過ぎています。「遅延入力」として記録されます。`);
   if (opening) return w;
   if (!d.partner?.trim()) w.push('取引先が空欄です。取引先で検索できるよう、入力を推奨します。');
   if (entriesOf(state, d.year).some((e) => e.id !== id && e.cur.date === d.date && totalOf(e.cur) === totalOf(d)
@@ -565,7 +574,7 @@ export function readImport(rows, src, today) {
     const { errors, row } = prepareOp(state, { kind: 'entry', op: 'create', data });
     if (errors.length) { out.errors.push(...errors.map((m) => `取引No ${no}: ${m}`)); continue; }
     for (const w of entryWarnings(state, data, today)) {
-      const m = w.replace(/^入力期限\([\d-]+\)/, '入力期限'); // 期限の日付が違っても1つにまとめる
+      const m = w.replace(/^入力期限\([\d/]+\)/, '入力期限'); // 期限の日付が違っても1つにまとめる
       warned.set(m, [...(warned.get(m) ?? []), no]);
     }
     // 後の仕訳の検査(二重登録など)に、先の仕訳も含める
