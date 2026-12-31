@@ -4,7 +4,7 @@
 
 - 実行環境: Cloudflare Workers + D1 + Workers KV(バックアップ)。認証は Cloudflare Access
 - 経理方式: 税抜経理
-- 同梱文書: [システム概要書](public/docs/system-overview.md) / [操作説明書](public/docs/operation-manual.md) / [運用規程](public/docs/operating-rules.md) / [バックアップ・復元手順](public/docs/backup-restore.md)
+- 同梱文書: [システム概要書](public/docs/system-overview.md) / [操作説明書](public/docs/operation-manual.md) / [運用規程](public/docs/operating-rules.md) / [復元手順](public/docs/backup-restore.md)
 
 > このリポジトリに帳簿データやバックアップを入れないでください。
 

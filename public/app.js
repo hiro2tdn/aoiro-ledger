@@ -206,7 +206,7 @@ pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で繰越をやり直してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
-  main.innerHTML = html`${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}<div class="row between head"><h1>${S.settings.businessName} <span class="yr">${year}年</span></h1><a class="btn primary" href="#/new">仕訳を入力</a></div>
+  main.innerHTML = html`${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/new">仕訳を入力</a></div>${caption()}
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
@@ -432,7 +432,7 @@ pages.kessan = () => {
   if (k.assetTotal.end !== k.liabTotal.end) warns.push('貸借対照表の資産合計と負債・資本合計が一致していません。');
   if (k.deprTotal !== k.deprBooked) warns.push(`減価償却の計算欄の必要経費算入額(${yen(k.deprTotal)}円)と、減価償却費の仕訳(${yen(k.deprBooked)}円)が一致していません。`);
   if (C.taxDraft(S, year)) warns.push('仮受消費税・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してください。');
-  main.innerHTML = html`<h1>青色申告決算書 転記用シート</h1>${caption()}${warnBox(warns)}
+  main.innerHTML = html`<h1>決算書転記</h1>${caption()}${warnBox(warns)}
     <p class="muted small">確定申告書等作成コーナーの入力順に合わせています。丸数字は令和7年分までの一般用様式の目安です。実際の画面の科目名と照合して入力してください。</p>
     <div class="cols"><section><h2>1. 損益計算書</h2><table class="narrow"><tbody>${r('① 売上(収入)金額(雑収入を含む)', k.revenue, 'total')}${r('　うち雑収入', k.misc)}${r('③ 仕入金額', k.purchase)}${r('⑦ 差引金額', k.gross, 'total')}
     ${k.expenses.map((e) => r(e.label, e.amount))}${r('㉜ 経費計', k.expenseTotal, 'total')}${r('㉝ 差引金額(青色申告特別控除前の所得)', k.income, 'total')}</tbody></table></section>
@@ -447,7 +447,7 @@ pages.kessan = () => {
 pages.tax = () => {
   const t = C.taxSummary(S, year), b = C.schemeCheck(S, year), d = C.taxDraft(S, year), sel = t.selected;
   const rows3 = [['消費税額(国税)', (s) => t.national], ['控除税額', (s) => s.deduction], ['納付税額(国税)', (s) => s.nationalDue], ['納付税額(地方)', (s) => s.localDue]];
-  main.innerHTML = html`<h1>消費税集計</h1>${caption()}${warnBox(b.warnings)}
+  main.innerHTML = html`<h1>消費税</h1>${caption()}${warnBox(b.warnings)}
     <h2>課税売上高</h2><table class="narrow"><thead><tr><th>区分</th><th class="n">税抜売上</th><th class="n">仮受消費税</th><th class="n">課税標準額(千円未満切捨て)</th></tr></thead><tbody>
     ${[['課税売上10%', t.r10], ['課税売上8%(軽減)', t.r8]].map(([n, r]) => html`<tr><td>${n}</td><td class="n">${yen(r.net)}</td><td class="n">${yen(r.tax)}</td><td class="n">${yen(r.base)}</td></tr>`)}
     <tr class="total"><td>計</td><td class="n">${yen(t.r10.net + t.r8.net)}</td><td class="n">${yen(t.booked)}</td><td class="n">${yen(t.r10.base + t.r8.base)}</td></tr></tbody></table>
@@ -573,7 +573,7 @@ async function checkFile(content) {
   const r = await C.compareBackup(b, (await api('/api/log')).rows); // 他のタブや端末での登録も含めて比べる
   const count = (t) => (t ? `${yen(t.entries)}件(取消 ${yen(t.deleted)}件)` : '—'), end = (t) => (t ? `${yen(t.endD)} / ${yen(t.endC)}` : '—');
   return html`${r.diff
-    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、入力を続けずに、<a href="#/docs/backup-restore">バックアップ・復元手順</a>の「3. 控えと一致しないとき」に従ってください。</div>`
+    ? html`<div class="note bad">今の帳簿と一致しません。${r.diff > b.rows.length + r.added ? `ファイルにある操作ログ${r.diff}番以降が、今の帳簿にありません。` : `最初の違いは操作ログ${r.diff}番です。`}別の帳簿のファイルでなければ、入力を続けずに、<a href="#/docs/backup-restore">復元手順</a>の「3. 控えと一致しないとき」に従ってください。</div>`
     : html`<div class="note ok">ファイルは壊れておらず、操作ログ${yen(b.rows.length)}件はすべて今の帳簿と一致しました。</div>`}
     <dl><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
     <div class="scroll"><table><thead><tr><th>年度</th><th class="n">仕訳(ファイル)</th><th class="n">仕訳(今の帳簿)</th><th class="n">期末残高 借方 / 貸方(ファイル)</th><th class="n">期末残高 借方 / 貸方(今の帳簿)</th></tr></thead>
@@ -637,7 +637,7 @@ pages.backup = () => {
   const list = ledgers?.map((l) => (l.admin && mismatch && !l.backup?.mismatch ? { ...l, backup: { ...l.backup, mismatch } } : l)) ?? [], bad = list.filter((l) => l.backup?.mismatch), stale = list.some(isStale);
   main.innerHTML = html`<h1>バックアップ</h1><p>すべての帳簿を、毎日 3:15 に帳簿ごとに保存します。</p>${!ledgers && LIST_ERROR}
     ${stale && html`<div class="note bad">3日以上バックアップを確認できていない帳簿があります。Cloudflareの管理画面でCronの実行履歴を確認してください。</div>`}
-    ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">バックアップ・復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
+    ${bad.map((l) => html`<div class="note bad"><p>帳簿${l.id}(${l.email})の操作ログの1〜${l.backup.mismatch.seq}番が、以前の控えと一致しません。データベースが直接書き換えられたか、過去の時点に戻された可能性があります。</p>${l.backup.mismatch.key && html`<p>変わる前のバックアップ: ${l.backup.mismatch.key}</p>`}<p>解除する前に、<a href="#/docs/backup-restore?admin">復元手順</a>の「3. 控えと一致しないとき」で原因を調べてください。</p><p><button class="danger" data-reset="${l.id}">原因を確認したので警告を解除</button></p></div>`)}
     ${ledgers && !stale && !bad.length && html`<div class="note ok">自動バックアップに異常はありません。</div>`}
     <div class="scroll"><table class="broad"><thead><tr><th class="n">帳簿番号</th><th>メールアドレス</th><th>状態</th><th>最終確認</th><th>最終保存</th><th class="n">未保存の操作</th></tr></thead><tbody>${list.map((l) => { const [cls, name] = state(l); return html`<tr><td class="n">${l.id}</td><td>${l.email}</td><td class="nw state ${cls}">${name}</td><td class="nw">${l.backup?.checkedAt ? dt(l.backup.checkedAt) : '—'}</td><td class="nw">${l.backup?.savedAt ? dt(l.backup.savedAt) : '—'}</td><td class="n">${Math.max(l.count - (l.backup?.seq ?? 0), 0)}件</td></tr>`; })}</tbody></table></div>
     <p class="row"><button class="primary" id="run">今すぐバックアップ</button></p>
@@ -657,7 +657,7 @@ pages.backup = () => {
 };
 
 /* 同梱文書(簡易Markdown) */
-const DOCS = { 'system-overview': 'システム概要書', 'operation-manual': '操作説明書', 'operating-rules': '運用規程', 'backup-restore': 'バックアップ・復元手順' };
+const DOCS = { 'system-overview': 'システム概要書', 'operation-manual': '操作説明書', 'operating-rules': '運用規程', 'backup-restore': '復元手順' };
 /** values は〔 〕に差し込む値。表の区切りなどと混ざらないよう、変換した後に差し込む。 */
 function markdown(src, values = {}) {
   const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
@@ -730,7 +730,7 @@ pages.docs = async (name, q) => {
 
 /* ---------- 画面遷移 ---------- */
 // メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す。管理者用は管理者にだけ出す
-const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳・検索'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
+const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
 const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore?admin', '復元手順'], ['docs/system-overview?admin', 'システム概要書']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
