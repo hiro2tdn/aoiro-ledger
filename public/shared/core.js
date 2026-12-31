@@ -324,7 +324,7 @@ export function taxSummary(state, year) {
     detail: t, r10, r8, national, booked, purchaseTax: t.p10.tax + t.p8.tax,
     // 基準期間の判定に使う課税売上高。免税期間の売上は税抜きにしない(消費税法基本通達1-4-5)
     judgeSales: r10.net + r8.net + t.s_export.net + t.exempt_period.net,
-    schemes: ['3wari', 'kani50'].map(calc), selected: calc(state.years.get(String(year)).scheme),
+    schemes: ['2wari', '3wari', 'kani50'].map(calc), selected: calc(state.years.get(String(year)).scheme),
   };
 }
 

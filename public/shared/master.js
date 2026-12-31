@@ -69,8 +69,9 @@ export const TAX_CODES = {
 };
 
 export const SCHEMES = {
+  '2wari': { name: '2割特例', deduct: 80, from: 2023, to: 2026, baseLimit: 10_000_000 },
   '3wari': { name: '3割特例', deduct: 70, from: 2027, to: 2028, baseLimit: 10_000_000 },
   kani50: { name: '簡易課税(みなし仕入率50%)', deduct: 50, from: 1989, to: 9999, baseLimit: 50_000_000 },
   exempt: { name: '免税事業者', deduct: 100, from: 0, to: 9999 },
 };
-export const DEFAULT_SCHEME = 'kani50';
+export const defaultScheme = (y) => (y <= 2026 ? '2wari' : 'kani50');
