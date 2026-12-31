@@ -208,7 +208,7 @@ pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で繰越をやり直してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
-  main.innerHTML = html`${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/new">仕訳を入力</a></div>${caption()}
+  main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/new">仕訳を入力</a></div>${caption()}${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
@@ -564,7 +564,7 @@ pages.history = () => {
 
 pages.log = (_, q) => {
   const all = !!q.get('all'), log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
-  main.innerHTML = html`<p class="no-print"><a href="#/history">訂正・削除履歴</a></p><h1>操作ログ</h1><p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
+  main.innerHTML = html`<h1>操作ログ</h1><p class="no-print"><a href="#/history">訂正・削除履歴へ戻る</a></p><p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
     <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead><tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${ymd(r.at.slice(0, 19)).replace('T', ' ')}</td><td>${KINDS[r.kind]} ${r.kind === 'entry' ? html`<a href="#/entry/${r.key}">${r.key}</a>` : r.kind === 'settings' ? '' : r.kind === 'account' ? `${r.key} ${JSON.parse(r.data).name}` : r.key}</td><td class="nw">${C.OPS[r.op]}(第${r.rev}版)</td><td>${r.reason}</td><td>${r.actor}</td></tr>`)}</tbody></table></div>`.s;
 };
 
@@ -724,10 +724,12 @@ pages.docs = async (name, q) => {
   }
   const at = location.hash;
   let d;
-  try { d = await readDoc(name); } catch (e) { d = { body: esc(e.message), missing: [] }; }
+  try { d = await readDoc(name); } catch (e) { d = { body: `<h1>${DOCS[name]}</h1><p>${esc(e.message)}</p>`, missing: [] }; }
   if (location.hash !== at) return; // 読み込み中に別の画面へ移った
-  main.innerHTML = html`${!admin && html`<div class="row between no-print"><a href="#/docs">書類の一覧</a><div class="row"><button id="dl">ダウンロード</button><button id="print">印刷</button></div></div>`}
-    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(d.body)}</article>`.s;
+  // どの画面でも題名が同じ位置になるよう、題名を先頭に出し、リンクやボタンはその横か下に置く
+  const [, title, body] = d.body.match(/^(<h1>.*?<\/h1>)([\s\S]*)$/);
+  main.innerHTML = html`<div class="row between head">${new Safe(title)}${!admin && html`<div class="row"><button id="dl">ダウンロード</button><button id="print">印刷</button></div>`}</div>${!admin && name !== 'operation-manual' && html`<p class="no-print"><a href="#/docs">書類の一覧へ戻る</a></p>`}
+    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(body)}</article>`.s;
   if (admin) return;
   onDownload([name], DOCS[name]);
   $('#print').addEventListener('click', () => print());
