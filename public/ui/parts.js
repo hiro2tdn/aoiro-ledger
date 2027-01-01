@@ -17,7 +17,8 @@ export const flags = (e) => [
   e.deleted ? html`<span class="tag void-tag">取消</span> ` : e.rev > 1 && html`<span class="tag">訂正あり</span> `,
   e.cur.source === 'opening' && OPENING_TAG,
 ];
-export const caption = (extra = '') => html`<p class="muted small">${S.settings.businessName} / ${year}年分<span class="print-only"> / 出力 ${dt(C.jstNow())}</span>${extra}</p>`;
+/** 印刷した書面に、だれの何年分かを残す。画面では年度の選択欄と重なるので出さない */
+export const caption = () => html`<p class="muted small print-only">${S.settings.businessName} / ${year}年分 / 出力 ${dt(C.jstNow())}</p>`;
 /** 摘要と取引先 */
 export const memo = (d) => html`${d.description}${d.partner && html` <span class="muted">/ ${d.partner}</span>`}`;
 /** 借方と貸方を左右に並べた仕訳の表。items は {data, no, account: 科目コードから科目名の表示を作る関数, tags, deleted, added: 登録した直後か}、noFirst は番号を日付より前に置くか */

@@ -267,7 +267,7 @@ body:has(#top[hidden]) { display: block; }
 /* ブラウザの印刷機能で書面に出力できるようにする */
 .print-only { display: none; }
 @media print {
-  .print-only { display: inline; }
+  .print-only { display: revert; }
   body { display: block; font-size: 10pt; }
   #top, #toast, button, .btn, form.filter, .no-print { display: none !important; }
   main { padding: 0; max-width: none; }
