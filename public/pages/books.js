@@ -124,15 +124,14 @@ pages.history = () => {
         return html`<tr><td class="nw">${entryLink(e)}</td><td class="nw">${C.OPS[r.op]}</td><td class="nw">${dt(r.at)}</td><td>${r.reason}</td><td>${brief(p.data, p.seq)}</td>
           <td>${r.op === 'delete' ? '(取消)' : brief(r.data, r.seq)}</td></tr>`;
       })}</tbody></table></div>`
-      : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
-    <p class="no-print">科目や年度の変更も含むすべての操作は<a href="#/log">操作ログ</a>にあります。</p>`.s;
+      : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}`.s;
   $('#csv').addEventListener('click', () => download(`訂正取消の履歴_${year}.csv`, C.historyCsv(S, year)));
 };
 
 const KINDS = { entry: '仕訳', account: '勘定科目', year: '年度', asset: '減価償却資産', settings: '事業者名・書類の記入内容' };
 pages.log = (_, q) => {
   const all = !!q.get('all'), log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
-  main.innerHTML = html`<h1>操作ログ</h1><p class="no-print"><a href="#/history">訂正・取消の履歴へ戻る</a></p>
+  main.innerHTML = html`<h1>操作ログ</h1>
     <p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
     <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead>
     <tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${ymd(r.at.slice(0, 19)).replace('T', ' ')}</td>
