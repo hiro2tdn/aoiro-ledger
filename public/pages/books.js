@@ -1,6 +1,6 @@
 // 帳簿: 仕訳帳、総勘定元帳、残高試算表、訂正・削除履歴、操作ログ
 import * as C from '../shared/core.js';
-import { $, alertBox, dateInput, download, dt, html, main, nz, parseAmount, Safe, yen, ymd } from '../ui/dom.js';
+import { $, $$, alertBox, dateInput, download, dt, html, main, nz, parseAmount, Safe, yen, ymd } from '../ui/dom.js';
 import { draft, rows, S, setDraft, setYear, year } from '../ui/store.js';
 import { accLink, accountOpts, caption, entryLink, flags, journalTable, memo } from '../ui/parts.js';
 import { pages } from '../ui/router.js';
@@ -45,13 +45,17 @@ pages.journal = (_, q) => {
   book(q);
 };
 pages.new = pages.journal; // 以前の「仕訳入力」画面のURL
+// 画面は入力しながら見るので新しい順、提出や保管に使う印刷とCSVは古い順にする
+const flipJournal = () => { for (const t of $$('#book table.journal')) t.append(...$$('tbody', t).reverse()); };
+addEventListener('beforeprint', flipJournal);
+addEventListener('afterprint', flipJournal);
 /** 仕訳帳の検索条件と一覧を root の中に表示する。search は新しい条件で表示し直す関数、addedId は登録した直後の仕訳番号 */
 function showJournal(root, q, search, addedId) {
   const f = {
     ...commonFilter(q), year: q.get('all') ? null : year, text: q.get('text'),
     account: q.get('account'), late: !!q.get('late'), revised: !!q.get('revised'), deleted: !!q.get('deleted'),
   };
-  const list = C.search(S, f).reverse(), total = list.filter((e) => !e.deleted).reduce((a, e) => a + C.totalOf(e.cur), 0);
+  const list = C.search(S, f), total = list.filter((e) => !e.deleted).reduce((a, e) => a + C.totalOf(e.cur), 0);
   const chk = (n, label) => checkbox(q, n, label), filtered = [...q.values()].some(Boolean);
   root.innerHTML = html`<details class="fold no-print" ${new Safe(filtered ? 'open' : '')}><summary>仕訳帳の検索</summary><form class="filter panel"><div class="row">
     ${commonFields(q)}<label class="f">摘要<input name="text" value="${f.text}"></label>
@@ -59,7 +63,7 @@ function showJournal(root, q, search, addedId) {
     <div class="row checks">${chk('all', '全年度')}${chk('deleted', '取消済みも表示')}${chk('late', '遅延入力のみ')}${chk('revised', '訂正・取消ありのみ')}${chk('nopartner', '取引先が空欄のみ')}
       <button class="primary">検索</button><button type="button" id="clear">条件を消す</button></div>
     <p class="muted small">入力した条件すべてに一致する仕訳を表示します。「取引先」は摘要も検索します。</p></form></details>
-    <div class="row between"><div>${caption()}<p>${list.length}件 / 合計 ${yen(total)}円${f.deleted && '(取消分を除く)'}<span class="muted small"> 日付の新しい順</span></p></div><button id="csv">CSV出力</button></div>${journalTable(list, addedId)}`.s;
+    <div class="row between"><div>${caption()}<p>${list.length}件 / 合計 ${yen(total)}円${f.deleted && '(取消分を除く)'}<span class="muted small"> 日付の<span class="no-print">新しい順</span><span class="print-only">古い順</span></span></p></div><button id="csv">CSV出力(古い順)</button></div>${journalTable([...list].reverse(), addedId)}`.s;
   // 入力中の仕訳が消えないよう、画面を切り替えずにURLと一覧だけを変える
   const go = (query) => { history.replaceState(null, '', `#/journal${query && `?${query}`}`); search(new URLSearchParams(query)); };
   $('form', root).addEventListener('submit', (ev) => {
