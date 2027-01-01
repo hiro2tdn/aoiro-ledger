@@ -1,0 +1,57 @@
+// メニューと画面の切り替え
+import { $, html, main, Safe } from './dom.js';
+import { ME, needsAdmin, S, setYear } from './store.js';
+
+/** 画面の名前(URLの # の後)と、表示する関数。pages/ の各ファイルが登録する */
+export const pages = {};
+// 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
+const NAV = [
+  ['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'],
+  '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
+  '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'],
+  '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'],
+  '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え'],
+];
+const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', '復元手順']];
+export function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
+
+// 狭い画面ではメニューを折りたたむ
+function menu(open) { $('#top').classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', open); }
+$('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('open')));
+// ログイン中のアカウントは、アイコンを押したときだけ開く。外側を押すかEscで閉じる
+function account(open) { $('#account').setAttribute('aria-expanded', open); }
+document.addEventListener('click', (e) => { if (!e.target.closest('.who')) account(!!e.target.closest('#account') && $('#account').getAttribute('aria-expanded') !== 'true'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#account').getAttribute('aria-expanded') === 'true') { account(false); $('#account').focus(); } });
+
+export function route() {
+  const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
+  const ready = S.years.size > 0;
+  // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
+  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
+  const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
+  // 管理者が対応する異常は、ほかの画面には内容を出さず、印だけを付ける
+  const attention = ready && needsAdmin();
+  $('#top').hidden = !ready && !admin;
+  $('#top').classList.toggle('setup', !ready);
+  menu(false);
+  account(false);
+  $('#who').textContent = ME.email;
+  $('#alert').hidden = !attention;
+  $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
+  // ほかの項目の位置が変わらないよう、管理者用は一番下に足す
+  const nav = [...(ready ? NAV : []), ...(ME.admin ? ADMIN_NAV : [])];
+  $('#nav').innerHTML = html`${nav.map((n) => (Array.isArray(n)
+    ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>`
+    : html`<span class="group">${n}</span>`))}`.s;
+  const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
+  const found = Object.hasOwn(pages, name) && name !== 'setup' && !denied;
+  const show = !ready && !admin ? pages.setup : found ? pages[name] : notFound;
+  show(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
+}
+window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
+$('#year').addEventListener('change', (ev) => {
+  setYear(Number(ev.target.value));
+  // 元帳のURLに含まれる年度より選択を優先する
+  if (location.hash.startsWith('#/ledger/')) location.hash = location.hash.split('/').slice(0, 3).join('/');
+  route();
+});

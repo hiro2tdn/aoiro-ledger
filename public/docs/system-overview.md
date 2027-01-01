@@ -53,7 +53,18 @@
 | ファイル | 目的と処理内容 |
 |---|---|
 | `public/index.html`、`public/style.css`、`public/icon.svg` | 画面の枠組み、配色と印刷時の体裁、アイコン |
-| `public/app.js` | 各画面の表示、入力の受付、CSVと全データの書き出し、書類の表示 |
+| `public/app.js` | 画面の入口。操作ログを読み込み、最初の画面を表示する |
+| `public/ui/dom.js` | 画面の部品。入力値を無害化する表示のひな形、金額と日付の表示、確認の表示、日付の入力欄、ファイルの書き出し |
+| `public/ui/store.js` | 読み込んだ操作ログと選択中の年度の保持、サーバーとの通信、ブラウザに控えた指紋との照合 |
+| `public/ui/parts.js` | 仕訳の表、勘定科目や税区分の選択欄など、複数の画面で使う部品 |
+| `public/ui/router.js` | メニューと画面の切り替え |
+| `public/pages/entry.js` | ホーム、仕訳の入力・訂正・取消、CSV取込 |
+| `public/pages/books.js` | 仕訳帳、総勘定元帳、残高試算表、訂正・削除履歴、操作ログ |
+| `public/pages/closing.js` | 決算書転記、消費税、減価償却資産 |
+| `public/pages/settings.js` | 勘定科目、年度と繰越 |
+| `public/pages/data.js` | 初期設定、全データの書き出し・取り込み・確認 |
+| `public/pages/docs.js` | システム関係書類の記入、表示、ダウンロード |
+| `public/pages/admin.js` | 管理者用の画面(利用者、バックアップ) |
 | `public/shared/core.js` | 入力内容の検査、操作ログからの帳簿の組み立て、残高・消費税・決算書の計算、検索、CSVの作成と読み取り、バックアップの検査。ブラウザとサーバーで共用する |
 | `public/shared/master.js` | 勘定科目の初期値、税区分、消費税の計算方法、決算書の行の定義 |
 | `src/index.js` | サーバーの入口。操作ログの読み出しと追加、全データの取り込み、毎日の自動処理の起動 |
