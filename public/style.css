@@ -86,7 +86,9 @@ input[list]::-webkit-calendar-picker-indicator { appearance: none; display: bloc
 input[list]::-webkit-list-button { appearance: none; width: 12px; height: 12px; margin: 0 2px 0 8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%231b4a9c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4.2 6 8.2 10 4.2'/%3E%3C/svg%3E") center / 12px no-repeat; }
 input:not([type=checkbox]):hover, select:hover { border-color: var(--blue); }
 input[readonly], select:disabled { background-color: var(--soft); color: var(--muted); }
-input[type=file] { padding: 6px 10px; }
+/* ファイル選択: 中のボタンの上下の隙間を揃える。枠の内側38px = 隙間5px + ボタン28px + 隙間5px */
+input[type=file] { padding: 5px 10px 5px 5px; line-height: 28px; }
+input[type=file]::file-selector-button { box-sizing: border-box; height: 28px; margin: 0 8px 0 0; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--soft); color: var(--ink); font: inherit; line-height: 26px; vertical-align: top; cursor: pointer; }
 input.amt { text-align: right; width: 140px; font-variant-numeric: tabular-nums; }
 input.wide { width: 320px; }
 input.short { width: 88px; }
