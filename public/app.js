@@ -127,35 +127,45 @@ document.addEventListener('click', (ev) => {
 });
 const accLink = (code, y = year) => html`<a href="#/ledger/${code}/${y}">${C.accountName(S, code)}</a>`;
 const entryLink = (e) => html`<a href="#/entry/${e.id}">${e.id}</a>`;
+const OPENING_TAG = html`<span class="tag">開始残高</span> `;
 const flags = (e) => [
   C.isLate(e.createdAt, e.cur.date) && html`<span class="tag late">遅延入力</span> `,
   e.deleted ? html`<span class="tag void-tag">取消</span> ` : e.rev > 1 && html`<span class="tag">訂正あり</span> `,
-  e.cur.source === 'opening' && html`<span class="tag">開始残高</span> `,
+  e.cur.source === 'opening' && OPENING_TAG,
 ];
 const warnBox = (list, cls = 'warn') => list.length > 0 && html`<div class="note ${cls}"><ul>${list.map((w) => html`<li>${w}</li>`)}</ul></div>`;
 const caption = (extra = '') => html`<p class="muted small">${S.settings.businessName} / ${year}年分<span class="print-only"> / 出力 ${dt(C.jstNow())}</span>${extra}</p>`;
 
-function journalTable(entries) {
-  if (!entries.length) return html`<p class="muted">該当する仕訳はありません。</p>`;
-  return html`<div class="scroll"><table class="journal"><thead><tr><th>日付</th><th>番号</th><th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th><th>摘要 / 取引先</th></tr></thead>
-  ${entries.map((e) => {
-    const d = e.cur.lines.filter((l) => l.side === 'D'), c = e.cur.lines.filter((l) => l.side === 'C'), n = Math.max(d.length, c.length);
-    const tx = (l) => l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`;
-    return html`<tbody class="g ${e.deleted ? 'void' : ''}">${Array.from({ length: n }, (_, i) => html`<tr>
-      <td class="nw">${i === 0 && ymd(e.cur.date)}</td><td class="nw keep">${i === 0 && entryLink(e)}</td>
-      <td>${d[i] && accLink(d[i].account, e.cur.year)}${tx(d[i])}</td><td class="n">${yen(d[i]?.amount)}</td>
-      <td>${c[i] && accLink(c[i].account, e.cur.year)}${tx(c[i])}</td><td class="n">${yen(c[i]?.amount)}</td>
-      <td class="${e.deleted ? 'keep' : ''}">${i === 0 && html`${e.cur.description}${e.cur.partner && html` <span class="muted">/ ${e.cur.partner}</span>`} ${flags(e)}`}</td></tr>`)}</tbody>`;
+/** 摘要と取引先 */
+const memo = (d) => html`${d.description}${d.partner && html` <span class="muted">/ ${d.partner}</span>`}`;
+/** 借方と貸方を左右に並べた仕訳の表。items は {data, no, account: 科目コードから科目名の表示を作る関数, tags, deleted}、noFirst は番号を日付より前に置くか */
+function sidesTable(items, { noName, noFirst = false }) {
+  const head = [html`<th>日付</th>`, html`<th>${noName}</th>`];
+  return html`<div class="scroll"><table class="journal"><thead><tr>${noFirst ? head.reverse() : head}<th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th><th>摘要 / 取引先</th></tr></thead>
+  ${items.map(({ data, no, account, tags, deleted }) => {
+    const d = data.lines.filter((l) => l.side === 'D'), c = data.lines.filter((l) => l.side === 'C');
+    const cells = (l) => html`<td>${l && account(l.account)}${l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`}</td><td class="n">${yen(l?.amount)}</td>`;
+    return html`<tbody class="g ${deleted && 'void'}">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => {
+      const lead = [html`<td class="nw">${i === 0 && ymd(data.date)}</td>`, html`<td class="nw keep">${i === 0 && no}</td>`];
+      return html`<tr>${noFirst ? lead.reverse() : lead}${cells(d[i])}${cells(c[i])}<td class="${deleted && 'keep'}">${i === 0 && html`${memo(data)} ${tags}`}</td></tr>`;
+    })}</tbody>`;
   })}</table></div>`;
 }
+const journalTable = (entries) => (entries.length
+  ? sidesTable(entries.map((e) => ({ data: e.cur, no: entryLink(e), account: (code) => accLink(code, e.cur.year), tags: flags(e), deleted: e.deleted })), { noName: '番号' })
+  : html`<p class="muted">該当する仕訳はありません。</p>`);
 
 /* ---------- 画面 ---------- */
 const pages = {};
 
-async function importFile(content) {
+/** 書き出したファイルを読み、壊れていないか検査する */
+async function readExport(content) {
   let b;
   try { b = JSON.parse(content); } catch { throw new Error('書き出したファイル(JSON)ではありません'); }
-  const st = await C.checkBackup(b);
+  return { backup: b, state: await C.checkBackup(b) };
+}
+async function importFile(content) {
+  const { backup: b, state: st } = await readExport(content);
   if (!st.years.size) throw new Error('ファイルに帳簿のデータがありません');
   const ok = await dialog(html`<h3>取り込みますか</h3><dl><dt>事業者名</dt><dd>${st.settings.businessName}</dd><dt>会計年度</dt><dd>${[...st.years.keys()].sort().join('、')}</dd><dt>仕訳</dt><dd>${C.entriesOf(st).length}件</dd><dt>操作ログ</dt><dd>${b.rows.length}件</dd><dt>書き出し日時</dt><dd>${b.exported_at}</dd></dl>
     <p>取り込んだ後にまとめて消すことはできません。</p>`, { ok: '取り込む' });
@@ -179,9 +189,7 @@ pages.setup = () => {
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
   onSubmit(f, async (d) => {
-    const ops = [{ kind: 'settings', op: 'create', data: { businessName: d.businessName } }, { kind: 'year', op: 'create', key: d.year, data: { scheme: d.scheme } },
-      ...ACCOUNTS.map((a) => ({ kind: 'account', op: 'create', key: a.code, data: a }))];
-    if (await commit(ops, '帳簿を作成しました')) { await load(); location.hash = '#/years'; }
+    if (await commit(C.setupOps(d.year, d.scheme, d.businessName), '帳簿を作成しました')) { await load(); location.hash = '#/years'; }
   });
   $('#import').addEventListener('change', async (ev) => {
     const input = ev.target, file = input.files[0];
@@ -303,7 +311,7 @@ function entryForm(src, editing = null) {
 /* 仕訳のCSV取込 */
 pages.import = () => {
   main.innerHTML = html`<h1>CSV取込</h1>
-    <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に取り込めるのは${C.IMPORT_MAX}件までです。</p>
+    <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に取り込めるのは${C.MAX_OPS}件までです。</p>
     <p class="row"><label class="f">CSVファイル<input type="file" id="file" accept=".csv,text/csv"></label><button id="sample">見本をダウンロード</button></p>
     <div id="result" aria-live="polite"></div>
     <p class="muted small">列の意味は<a href="#/docs/operation-manual">操作説明書</a>にあります。</p>`.s;
@@ -321,16 +329,10 @@ pages.import = () => {
       box.innerHTML = html`<p>取り込めない箇所があります。ファイルを直して、もう一度選んでください。</p>${warnBox(r.errors.slice(0, 50), 'bad')}${r.errors.length > 50 && html`<p>ほか${r.errors.length - 50}件</p>`}`.s;
       return;
     }
-    const lines = (d, s) => d.lines.filter((l) => l.side === s), total = r.entries.reduce((a, e) => a + C.totalOf(e.data), 0);
+    const total = r.entries.reduce((a, e) => a + C.totalOf(e.data), 0);
     box.innerHTML = html`${warnBox(r.warnings.map((w) => `${w.message}(${w.nos.length}件: 取引No ${w.nos.slice(0, 20).join('、')}${w.nos.length > 20 ? ' ほか' : ''})`))}
       <div class="row between"><p><b>${r.entries.length}件 / 合計 ${yen(total)}円</b></p><button class="primary" id="go">${r.entries.length}件を登録</button></div>
-      <div class="scroll"><table class="journal"><thead><tr><th>取引No</th><th>日付</th><th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th><th>摘要 / 取引先</th></tr></thead>
-      ${r.entries.map(({ no, data }) => {
-        const d = lines(data, 'D'), c = lines(data, 'C');
-        const cells = (l) => html`<td>${l && C.accountName(S, l.account)}${l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`}</td><td class="n">${yen(l?.amount)}</td>`;
-        return html`<tbody class="g">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => html`<tr><td>${i === 0 && no}</td><td class="nw">${i === 0 && ymd(data.date)}</td>${cells(d[i])}${cells(c[i])}
-          <td>${i === 0 && html`${data.description}${data.partner && html` <span class="muted">/ ${data.partner}</span>`}${data.source === 'opening' && html` <span class="tag">開始残高</span>`}`}</td></tr>`)}</tbody>`;
-      })}</table></div>`.s;
+      ${sidesTable(r.entries.map(({ no, data }) => ({ data, no, account: (code) => C.accountName(S, code), tags: data.source === 'opening' && OPENING_TAG })), { noName: '取引No', noFirst: true })}`.s;
     $('#go').addEventListener('click', async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
@@ -412,7 +414,7 @@ pages.ledger = (arg, q) => {
     <div class="row between"><p>${filtered && `条件に一致した${books.reduce((n, [, L]) => n + L.rows.length, 0)}行だけを表示しています。残高は全取引から計算した金額です。`}</p><button id="csv">CSV出力(${code === 'all' ? '全科目' : '表示中の科目'})</button></div>
     ${books.length ? books.map(([, L]) => html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table class="broad">
       <thead><tr><th>日付</th><th>仕訳番号</th><th>相手科目</th><th>摘要 / 取引先</th><th class="n">借方</th><th class="n">貸方</th><th class="n">残高</th></tr></thead><tbody>
-      ${L.rows.map((r) => html`<tr><td class="nw">${ymd(r.entry.cur.date)}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${r.entry.cur.description}${r.entry.cur.partner && html` <span class="muted">/ ${r.entry.cur.partner}</span>`} ${flags(r.entry)}</td><td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
+      ${L.rows.map((r) => html`<tr><td class="nw">${ymd(r.entry.cur.date)}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${memo(r.entry.cur)} ${flags(r.entry)}</td><td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
       <tr class="total"><td colspan="4">${filtered ? '表示した行の合計' : '合計'}</td><td class="n">${yen(L.debit)}</td><td class="n">${yen(L.credit)}</td><td class="n">${!filtered && yen(L.balance)}</td></tr></tbody></table></div>`) : html`<p class="muted">${filtered ? '該当する行はありません。' : 'この年度の仕訳はまだありません。'}</p>`}`.s;
   if (code === 'all') $('#acc').value = 'all';
   const go = () => { const query = filterQuery($('form.filter')); if (query !== null) location.hash = `#/ledger/${$('#acc').value}${query && `?${query}`}`; };
@@ -569,9 +571,7 @@ pages.log = (_, q) => {
 };
 
 async function checkFile(content) {
-  let b;
-  try { b = JSON.parse(content); } catch { throw new Error('書き出したファイル(JSON)ではありません'); }
-  await C.checkBackup(b); // ファイルの問題を、通信の失敗より先に知らせる
+  const { backup: b } = await readExport(content); // ファイルの問題を、通信の失敗より先に知らせる
   const r = await C.compareBackup(b, (await api('/api/log')).rows); // 他のタブや端末での登録も含めて比べる
   const count = (t) => (t ? `${yen(t.entries)}件(取消 ${yen(t.deleted)}件)` : '—'), end = (t) => (t ? `${yen(t.endD)} / ${yen(t.endC)}` : '—');
   return html`${r.diff

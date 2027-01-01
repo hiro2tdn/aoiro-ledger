@@ -280,7 +280,7 @@ test('CSV取込: 誤りがあれば行番号を示して拒否する', () => {
   bad(/会計年度/, ok.replace('2027', '2030'));
   bad(/引用符/, `"${ok}`);
   assert.match(C.readImport(b.rows, '取引No,備考\n', '2027-01-31').errors.join(), /列がありません.*備考/s);
-  const many = Array.from({ length: C.IMPORT_MAX + 1 }, (_, i) => ok.replace(/^1/, i + 1));
+  const many = Array.from({ length: C.MAX_OPS + 1 }, (_, i) => ok.replace(/^1/, i + 1));
   bad(/200件まで/, ...many);
 });
 

@@ -9,6 +9,8 @@ export const insertRows = (db, id, rows) => db.prepare(`INSERT INTO log (ledger,
 export async function allRows(db, id) {
   return (await db.prepare(`SELECT ${COLS} FROM log WHERE ledger = ?1 ORDER BY seq`).bind(id).all()).results;
 }
+/** 番号やメールアドレスの重複で、登録できなかったか */
+export const isDuplicate = (e) => /UNIQUE|PRIMARY KEY/i.test(String(e?.message));
 /** 検証に必要な最新行だけを読む: マスタ全件と、操作対象年度の仕訳 */
 export async function loadLatest(db, id, years) {
   const latest = `SELECT ${COLS} FROM log a WHERE a.ledger = ?1 AND NOT EXISTS (SELECT 1 FROM log b WHERE b.ledger = a.ledger AND b.kind = a.kind AND b.key = a.key AND b.rev = a.rev + 1)`;
@@ -50,7 +52,7 @@ export async function saveLedger(db, body, adminEmail) {
   try {
     if (!(await stmt.run()).meta.changes) return '利用者が見つかりません';
   } catch (e) {
-    if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return 'このメールアドレスは登録済みです';
+    if (isDuplicate(e)) return 'このメールアドレスは登録済みです';
     throw e;
   }
   return null;

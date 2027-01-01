@@ -1,5 +1,5 @@
 // 帳簿のドメインロジック。副作用なし。ブラウザ・Worker・スクリプト・テストで共用する。
-import { TAX_CODES, SCHEMES, CATEGORIES, CODE_HEAD, KESSAN_BY_CATEGORY, PL_EXPENSES, BS_ASSETS, BS_LIABS, DOC_FIELDS } from './master.js';
+import { ACCOUNTS, TAX_CODES, SCHEMES, CATEGORIES, CODE_HEAD, KESSAN_BY_CATEGORY, PL_EXPENSES, BS_ASSETS, BS_LIABS, DOC_FIELDS } from './master.js';
 
 /* ---------- 汎用 ---------- */
 const sum = (xs, f = (x) => x) => xs.reduce((a, x) => a + f(x), 0);
@@ -84,6 +84,7 @@ export const openingEntry = (state, year) => entriesOf(state, year).find(isOpeni
 const isTaxLine = (state, l) => ['output_tax', 'input_tax'].includes(state.accounts.get(l.account)?.role);
 
 /* ---------- 書込みの検証 ---------- */
+export const MAX_OPS = 200; // サーバーが1回に受け付ける操作数
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max).toWellFormed() : '');
 const list = (v) => (Array.isArray(v) ? v : []);
 
@@ -221,6 +222,12 @@ export function prepareOp(state, op) {
   };
 }
 
+/** 新しい帳簿を作る操作: 事業者名、最初の年度、標準の勘定科目 */
+export const setupOps = (year, scheme, businessName) => [
+  { kind: 'settings', op: 'create', data: { businessName } }, { kind: 'year', op: 'create', key: String(year), data: { scheme } },
+  ...ACCOUNTS.map((a) => ({ kind: 'account', op: 'create', key: a.code, data: a })),
+];
+
 /** 登録は可能だが確認を促す事項 */
 export function entryWarnings(state, d, today, id = null) {
   const w = [], year = state.years.get(String(d.year)), opening = d.source === 'opening';
@@ -256,13 +263,13 @@ export function addTaxLines(state, lines, included) {
 }
 
 /* ---------- 検索 ---------- */
-/** 指定した条件すべてに一致(AND)する仕訳。金額は仕訳合計または各行の金額、取引先は取引先欄または摘要と照合する。 */
 const inRange = (f, n) => (f.min == null || n >= f.min) && (f.max == null || n <= f.max);
 const has = (field, q) => norm(field).includes(norm(q));
 /** 仕訳帳と元帳に共通の条件(日付・取引先)。noPartner は取引先が空欄の仕訳だけを探す。 */
 const matchesEntry = (d, f) => (!f.from || d.date >= f.from) && (!f.to || d.date <= f.to)
   && (!f.partner || has(d.partner, f.partner) || has(d.description, f.partner))
   && (!f.noPartner || !norm(d.partner));
+/** 指定した条件すべてに一致(AND)する仕訳。金額は仕訳合計または各行の金額、取引先は取引先欄または摘要と照合する。 */
 export function search(state, f = {}) {
   return entriesOf(state, f.year ?? null, f.deleted).filter((e) => {
     const d = e.cur;
@@ -342,7 +349,7 @@ export function taxSummary(state, year) {
   const rate = (code, num, den) => {
     const { net, tax } = t[code], pct = TAX_CODES[code].pct;
     const base = floorTo(Math.floor(Math.max(0, net + tax) * 100 / (100 + pct)), 1000);
-    return { gross: net + tax, net, tax, base, national: Math.floor(base * num / den) };
+    return { net, tax, base, national: Math.floor(base * num / den) };
   };
   const r10 = rate('s10', 78, 1000), r8 = rate('s8', 624, 10000);
   const { scheme } = state.years.get(String(year));
@@ -498,7 +505,6 @@ export function historyCsv(state, year) {
 
 /* ---------- 仕訳のCSV取込 ---------- */
 export const IMPORT_COLUMNS = ['取引No', '取引日', '借方科目', '借方金額', '借方税区分', '貸方科目', '貸方金額', '貸方税区分', '摘要', '取引先', '種別'];
-export const IMPORT_MAX = 200; // サーバーが1回に受け付ける操作数
 
 /** CSVを行ごとのセルの配列にする。line は元ファイルでの開始行。 */
 function parseCsv(src) {
@@ -567,7 +573,7 @@ export function readImport(rows, src, today) {
     }
   }
   if (!groups.length && !out.errors.length) out.errors.push('仕訳がありません');
-  if (groups.length > IMPORT_MAX) out.errors.push(`一度に取り込める仕訳は${IMPORT_MAX}件までです(${groups.length}件)`);
+  if (groups.length > MAX_OPS) out.errors.push(`一度に取り込める仕訳は${MAX_OPS}件までです(${groups.length}件)`);
   if (out.errors.length) return out;
 
   const warned = new Map();
