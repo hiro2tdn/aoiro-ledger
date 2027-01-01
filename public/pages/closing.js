@@ -35,17 +35,16 @@ pages.kessan = () => {
 
 pages.tax = () => {
   const t = C.taxSummary(S, year), b = C.schemeCheck(S, year), d = C.taxDraft(S, year), sel = t.selected;
-  const rows3 = [['消費税額(国税)', (s) => t.national], ['控除税額', (s) => s.deduction], ['納付税額(国税)', (s) => s.nationalDue], ['納付税額(地方)', (s) => s.localDue]];
+  const due = [['消費税額(国税)', t.national], ['控除税額', sel.deduction], ['納付税額(国税)', sel.nationalDue], ['納付税額(地方)', sel.localDue]];
   main.innerHTML = html`<h1>消費税</h1>${caption()}${warnBox(b.warnings)}
     <h2>課税売上高</h2><table class="narrow"><thead><tr><th>区分</th><th class="n">税抜売上</th><th class="n">仮受消費税</th><th class="n">課税標準額(千円未満切捨て)</th></tr></thead><tbody>
     ${[['課税売上10%', t.r10], ['課税売上8%(軽減)', t.r8]].map(([n, r]) => html`<tr><td>${n}</td><td class="n">${yen(r.net)}</td><td class="n">${yen(r.tax)}</td><td class="n">${yen(r.base)}</td></tr>`)}
     <tr class="total"><td>計</td><td class="n">${yen(t.r10.net + t.r8.net)}</td><td class="n">${yen(t.booked)}</td><td class="n">${yen(t.r10.base + t.r8.base)}</td></tr></tbody></table>
     <dl><dt>免税売上(輸出等)</dt><dd>${yen(t.detail.s_export.net)}円</dd><dt>免税期間の売上</dt><dd>${yen(t.detail.exempt_period.net)}円</dd><dt>仮払消費税</dt><dd>${yen(t.purchaseTax)}円</dd>
     <dt>基準期間(${b.base}年)の課税売上高</dt><dd>${b.amount === null ? '未入力' : `${yen(b.amount)}円(${b.manual ? '手入力' : '帳簿から集計'})`}</dd></dl>
-    <h2>納付税額の試算</h2><div class="scroll"><table class="narrow"><thead><tr><th></th>${t.schemes.map((s) => html`<th class="n">${s.name}${s.key === sel.key && '(選択中)'}</th>`)}</tr></thead><tbody>
-    ${rows3.map(([n, f]) => html`<tr><td>${n}</td>${t.schemes.map((s) => html`<td class="n">${yen(f(s))}</td>`)}</tr>`)}
-    <tr class="total"><td>納付税額 合計</td>${t.schemes.map((s) => html`<td class="n">${yen(s.total)}</td>`)}</tr>
-    <tr><td>適用できる年分</td>${t.schemes.map((s) => html`<td class="n">${s.to === 9999 ? '届出が必要' : `${s.from}〜${s.to}年`}</td>`)}</tr></tbody></table></div>
+    <h2>納付税額の試算</h2><p>計算方法: ${sel.name}</p><table class="narrow"><thead><tr><th>区分</th><th class="n">金額</th></tr></thead><tbody>
+    ${due.map(([n, x]) => html`<tr><td>${n}</td><td class="n">${yen(x)}</td></tr>`)}
+    <tr class="total"><td>納付税額 合計</td><td class="n">${yen(sel.total)}</td></tr></tbody></table>
     <p class="muted small">国税・地方税をそれぞれ百円未満切捨てで計算するため、「仮受消費税×割合」より少し小さくなることがあります。貸倒れ、売上返還、中間納付、一般課税には対応していません。確定額は申告書作成コーナーの結果を使ってください。</p>
     <h2>決算整理仕訳</h2>${d ? html`
     <p>仮受・仮払消費税を精算し、納付税額(${sel.name}: ${yen(sel.total)}円)を未払消費税に計上する仕訳を作ります。差額は雑収入(不足時は雑費)になります。すべての取引を入力した後に作ってください。ボタンを押すと仕訳入力の画面が開き、そこで「登録」を押すまで記録されません。</p>
