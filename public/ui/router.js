@@ -4,14 +4,18 @@ import { ME, needsAdmin, S, setYear } from './store.js';
 
 /** 画面の名前(URLの # の後)と、表示する関数。pages/ の各ファイルが登録する */
 export const pages = {};
-// 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
-const NAV = [
-  ['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'],
+// 会計年度の選択で内容が変わる項目
+const YEAR_NAV = [
+  ['', 'ホーム'], ['new', '仕訳入力'],
   '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
-  '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'],
-  '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'],
+  '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'],
+];
+// どの会計年度を選んでいても同じ内容の項目
+const COMMON_NAV = [
+  ['import', 'CSV取込'], ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度と繰越'],
   '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え'],
 ];
+// 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
 const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', '復元手順']];
 export function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 
@@ -39,10 +43,11 @@ export function route() {
   $('#alert').hidden = !attention;
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
   // ほかの項目の位置が変わらないよう、管理者用は一番下に足す
-  const nav = [...(ready ? NAV : []), ...(ME.admin ? ADMIN_NAV : [])];
-  $('#nav').innerHTML = html`${nav.map((n) => (Array.isArray(n)
+  const items = (nav) => nav.map((n) => (Array.isArray(n)
     ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>`
-    : html`<span class="group">${n}</span>`))}`.s;
+    : html`<span class="group">${n}</span>`));
+  $('#nav').innerHTML = html`${ready && html`<section class="by-year" aria-labelledby="nav-year"><h2 id="nav-year">年度で切り替わる項目</h2>${items(YEAR_NAV)}</section>
+    <section aria-labelledby="nav-common"><h2 id="nav-common">全年度共通の項目</h2>${items(COMMON_NAV)}</section>`}${ME.admin && html`<section>${items(ADMIN_NAV)}</section>`}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   const found = Object.hasOwn(pages, name) && name !== 'setup' && !denied;
   const show = !ready && !admin ? pages.setup : found ? pages[name] : notFound;
