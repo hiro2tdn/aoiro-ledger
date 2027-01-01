@@ -159,6 +159,7 @@ dl.inline dd:not(:last-child) { margin-right: 18px; }
 .line button { justify-self: end; }
 .sum { display: flex; justify-content: space-between; font-weight: 700; padding: 10px 10px 8px 0; font-variant-numeric: tabular-nums; border-bottom: 4px double var(--blue); }
 .taxrow { align-items: center; padding: 12px 18px; border-top: 1px solid var(--rule); }
+.taxrow[hidden] { display: none; }
 .slip .note { margin: 0; border-radius: 0; padding: 12px 18px; font-weight: 600; }
 .reason { margin-bottom: 16px; }
 
