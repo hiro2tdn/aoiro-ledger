@@ -127,12 +127,6 @@ test('画面: 検索、元帳、CSVの出力、仕訳の一括入力', async () 
   assert.deepEqual(await numbers(), [`${year}-0001`, `${year}-0002`]);
   await page.evaluate(() => dispatchEvent(new Event('afterprint')));
   assert.deepEqual(await numbers(), [`${year}-0002`, `${year}-0001`]);
-  // 事業者名と年度は、年度の選択欄が消える印刷のときだけ出す
-  const caption = main().getByText(`商店 / ${year}年分 / 出力`);
-  assert.equal(await caption.isVisible(), false);
-  await page.emulateMedia({ media: 'print' });
-  assert.equal(await caption.isVisible(), true);
-  await page.emulateMedia({ media: null });
   const csv = await savedFile(() => button('CSV出力(古い順)').click());
   assert.equal(csv.name, `仕訳帳_${year}.csv`);
   assert.equal(csv.text.trim().split('\r\n').length, 5); // 見出しと、2行の仕訳が2件
@@ -241,6 +235,17 @@ test('画面: メニューのすべての項目を開ける', async () => {
     assert.doesNotMatch(await main().innerText(), /undefined|NaN|\[object/, href);
   }
   await open('#/nothing', '見つかりません');
+  // 事業者名と年度は、書面にする画面だけに1か所、画面と印刷で同じように出す
+  for (const [href, count] of [['#/', 0], ['#/import', 0], ['#/journal', 1], ['#/ledger/all', 1], ['#/history', 1], ['#/trial', 1], ['#/kessan', 1], ['#/tax', 1]]) {
+    await page.goto(`${URL_}/${href}`);
+    await page.reload();
+    await main().locator('h1').waitFor();
+    for (const media of ['screen', 'print']) {
+      await page.emulateMedia({ media });
+      assert.equal(await main().getByText(/商店 \/ \d{4}年分$/).filter({ visible: true }).count(), count, `${href} ${media}`);
+    }
+    await page.emulateMedia({ media: null });
+  }
 });
 
 test('画面: 管理者の操作と、ほかの利用者への非表示', async () => {

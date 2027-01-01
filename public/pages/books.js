@@ -81,12 +81,12 @@ pages.ledger = (arg, q) => {
   const used = C.trialBalance(S, year).rows.map((r) => r.account.code), acc = S.accounts.has(code) ? code : used[0];
   const f = commonFilter(q), filtered = [...q.values()].some(Boolean), target = code === 'all' ? 'all' : acc;
   const books = (code === 'all' ? used : acc ? [acc] : []).map((c) => [c, C.ledger(S, year, c, f)]).filter(([, L]) => !filtered || L.rows.length);
-  main.innerHTML = html`<h1>総勘定元帳</h1><form class="filter panel"><div class="row"><label class="f">勘定科目<select id="acc"><option value="all">使用中の全科目</option>${accountOpts(code === 'all' ? null : acc)}</select></label>
+  main.innerHTML = html`<h1>総勘定元帳</h1>${caption()}<form class="filter panel"><div class="row"><label class="f">勘定科目<select id="acc"><option value="all">使用中の全科目</option>${accountOpts(code === 'all' ? null : acc)}</select></label>
     ${commonFields(q)}</div>
     <div class="row checks">${checkbox(q, 'nopartner', '取引先が空欄のみ')}<button class="primary">検索</button><a class="btn" href="#/ledger/${target}">条件を消す</a></div>
     <p class="muted small">入力した条件すべてに一致する行を表示します。金額は各行の借方・貸方と照合します。「取引先」は摘要も検索します。</p></form>
     <div class="row between"><p>${filtered && `条件に一致した${books.reduce((n, [, L]) => n + L.rows.length, 0)}行だけを表示しています。残高は全取引から計算した金額です。`}</p><button id="csv">CSV出力(${code === 'all' ? '全科目' : '表示中の科目'})</button></div>
-    ${books.length ? books.map(([, L]) => html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2>${caption()}<div class="scroll"><table class="broad">
+    ${books.length ? books.map(([, L]) => html`<h2>${L.account.name} <span class="muted small">${L.account.code}</span></h2><div class="scroll"><table class="broad">
       <thead><tr><th>日付</th><th>仕訳番号</th><th>相手科目</th><th>摘要 / 取引先</th><th class="n">借方</th><th class="n">貸方</th><th class="n">残高</th></tr></thead><tbody>
       ${L.rows.map((r) => html`<tr><td class="nw">${ymd(r.entry.cur.date)}</td><td class="nw">${entryLink(r.entry)}</td><td>${r.counter}</td><td>${memo(r.entry.cur)} ${flags(r.entry)}</td>
         <td class="n">${nz(r.debit)}</td><td class="n">${nz(r.credit)}</td><td class="n">${yen(r.balance)}</td></tr>`)}
