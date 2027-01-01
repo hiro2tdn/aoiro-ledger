@@ -13,7 +13,7 @@ const YEAR_NAV = [
 // どの会計年度を選んでいても同じ内容の項目
 const COMMON_NAV = [
   '資産・設定', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度・繰越・事業者名'],
-  '書類・データ', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '全データの書き出し・確認'],
+  '書類・データ', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', 'データ書き出し・確認'],
 ];
 // 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
 const ADMIN_NAV = ['管理者メニュー', ['users', '利用者の管理'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', '復元手順']];
