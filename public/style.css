@@ -22,9 +22,13 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #switch[hidden] { display: none; }
 #switch:hover { background: var(--cover-deep); }
 #top .badge { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 1.6; white-space: nowrap; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
-.who { margin: 0 14px 16px 10px; font-size: 13px; line-height: 1.5; }
-.who span { display: block; color: #fff; overflow-wrap: anywhere; }
-.who a { display: inline-block; padding: 4px 0; color: #fff; }
+/* ログイン中のアカウント: 普段はアイコンだけにし、押したときに開く */
+#account { position: absolute; top: 20px; right: 14px; width: 36px; height: 36px; padding: 0; border-color: transparent; border-radius: 50%; background: none; color: var(--cover-ink); }
+#account:hover, #account[aria-expanded=true] { background: var(--cover-deep); border-color: #5f83c4; color: #fff; }
+.who { display: none; position: absolute; z-index: 5; top: 62px; left: 14px; right: 14px; margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--paper); color: var(--muted); box-shadow: 0 8px 24px #0b1f4555; font-size: 13px; line-height: 1.5; }
+#account[aria-expanded=true] + .who { display: block; }
+.who span { display: block; color: var(--ink); overflow-wrap: anywhere; }
+.who a { display: inline-block; padding: 6px 0 2px; }
 #top.admin .year { display: none; } /* 管理者用の画面は年度によらない */
 
 /* 紙面 */
@@ -198,8 +202,10 @@ body:has(#top[hidden]) { display: block; }
   #top.open #nav { display: grid; }
   #nav a { padding: 9px 10px; border-radius: 6px; }
   #nav .group { grid-column: 1 / -1; margin: 8px 10px 0; }
-  .who { display: none; order: 1; width: 100%; margin: 4px 10px 0; }
+  #account { display: none; } /* 狭い画面ではメニューの一番下に出す */
+  #top .who { display: none; position: static; order: 3; width: 100%; padding: 10px 10px 4px; border-top: 1px solid #5f83c4; border-radius: 0; background: none; box-shadow: none; color: inherit; }
   #top.open .who { display: block; }
+  .who span, .who a { color: #fff; }
   #switch { display: none; order: 1; width: 100%; margin: 2px 0 0; padding-block: 9px; }
   #top.open #switch:not([hidden]) { display: block; }
   main { padding: 22px 16px 72px; }

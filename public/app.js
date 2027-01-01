@@ -743,6 +743,10 @@ function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').valu
 // 狭い画面ではメニューを折りたたむ
 function menu(open) { $('#top').classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', open); }
 $('#menu').addEventListener('click', () => menu(!$('#top').classList.contains('open')));
+// ログイン中のアカウントは、アイコンを押したときだけ開く。外側を押すかEscで閉じる
+function account(open) { $('#account').setAttribute('aria-expanded', open); }
+document.addEventListener('click', (e) => { if (!e.target.closest('.who')) account(!!e.target.closest('#account') && $('#account').getAttribute('aria-expanded') !== 'true'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#account').getAttribute('aria-expanded') === 'true') { account(false); $('#account').focus(); } });
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
@@ -755,6 +759,7 @@ function route() {
   // 利用者用と管理者用を切り替えたときは、続けて選べるよう開いたままにする
   menu($('#top').classList.contains('open') && admin !== $('#top').classList.contains('admin'));
   $('#top').classList.toggle('admin', admin);
+  account(false);
   $('#who').textContent = ME.email;
   $('.brand').href = admin ? '#/users' : '#/';
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
