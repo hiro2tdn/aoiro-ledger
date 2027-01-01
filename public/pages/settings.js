@@ -73,7 +73,7 @@ pages.years = () => {
     const y = Number(b.dataset.open);
     setYear(y);
     setDraft({ year: y, date: `${y}-01-01`, source: 'opening', description: '開始残高', partner: '', lines: [{ ...blankLine('D'), account: '104' }, { ...blankLine('C'), account: '301' }] });
-    location.hash = '#/new';
+    location.hash = '#/journal';
   }));
   onSubmit($('#add'), async (d) => {
     if (!await unsettled(next - 1)) return;

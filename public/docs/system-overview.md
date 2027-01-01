@@ -58,8 +58,8 @@
 | `public/ui/store.js` | 読み込んだ操作ログと選択中の年度の保持、サーバーとの通信、ブラウザに控えた指紋との照合 |
 | `public/ui/parts.js` | 仕訳の表、勘定科目や税区分の選択欄など、複数の画面で使う部品 |
 | `public/ui/router.js` | メニューと画面の切り替え |
-| `public/pages/entry.js` | ホーム、仕訳の入力・訂正・取消、CSV取込 |
-| `public/pages/books.js` | 仕訳帳、総勘定元帳、残高試算表、訂正・削除履歴、操作ログ |
+| `public/pages/entry.js` | ホーム、仕訳の入力欄・訂正・取消、CSV取込 |
+| `public/pages/books.js` | 仕訳入力・仕訳帳、総勘定元帳、残高試算表、訂正・削除履歴、操作ログ |
 | `public/pages/closing.js` | 決算書転記、消費税、減価償却資産 |
 | `public/pages/settings.js` | 勘定科目、年度と繰越 |
 | `public/pages/data.js` | 初期設定、全データの書き出し・取り込み・確認 |

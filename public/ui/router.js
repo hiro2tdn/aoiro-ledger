@@ -6,8 +6,8 @@ import { ME, needsAdmin, S, setYear } from './store.js';
 export const pages = {};
 // 会計年度の選択で内容が変わる項目
 const YEAR_NAV = [
-  ['', 'ホーム'], ['new', '仕訳入力'],
-  '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
+  ['', 'ホーム'], ['journal', '仕訳入力・仕訳帳'],
+  '帳簿', ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
   '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'],
 ];
 // どの会計年度を選んでいても同じ内容の項目
@@ -31,7 +31,7 @@ export function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
   // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
-  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
+  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { new: 'journal', entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
   const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
   // 管理者が対応する異常は、ほかの画面には内容を出さず、印だけを付ける
   const attention = ready && needsAdmin();

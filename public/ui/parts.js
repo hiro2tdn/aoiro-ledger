@@ -20,22 +20,22 @@ export const flags = (e) => [
 export const caption = (extra = '') => html`<p class="muted small">${S.settings.businessName} / ${year}年分<span class="print-only"> / 出力 ${dt(C.jstNow())}</span>${extra}</p>`;
 /** 摘要と取引先 */
 export const memo = (d) => html`${d.description}${d.partner && html` <span class="muted">/ ${d.partner}</span>`}`;
-/** 借方と貸方を左右に並べた仕訳の表。items は {data, no, account: 科目コードから科目名の表示を作る関数, tags, deleted}、noFirst は番号を日付より前に置くか */
+/** 借方と貸方を左右に並べた仕訳の表。items は {data, no, account: 科目コードから科目名の表示を作る関数, tags, deleted, added: 登録した直後か}、noFirst は番号を日付より前に置くか */
 export function sidesTable(items, { noName, noFirst = false }) {
   const head = [html`<th>日付</th>`, html`<th>${noName}</th>`];
   return html`<div class="scroll"><table class="journal"><thead><tr>${noFirst ? head.reverse() : head}<th>借方科目</th><th class="n">借方金額</th><th>貸方科目</th><th class="n">貸方金額</th>
     <th>摘要 / 取引先</th></tr></thead>
-  ${items.map(({ data, no, account, tags, deleted }) => {
+  ${items.map(({ data, no, account, tags, deleted, added }) => {
     const d = data.lines.filter((l) => l.side === 'D'), c = data.lines.filter((l) => l.side === 'C');
     const cells = (l) => html`<td>${l && account(l.account)}${l && l.tax !== 'none' && html` <span class="muted small">${TAX_CODES[l.tax].name}</span>`}</td><td class="n">${yen(l?.amount)}</td>`;
-    return html`<tbody class="g ${deleted && 'void'}">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => {
+    return html`<tbody class="g ${deleted && 'void'} ${added && 'added'}">${Array.from({ length: Math.max(d.length, c.length) }, (_, i) => {
       const lead = [html`<td class="nw">${i === 0 && ymd(data.date)}</td>`, html`<td class="nw keep">${i === 0 && no}</td>`];
       return html`<tr>${noFirst ? lead.reverse() : lead}${cells(d[i])}${cells(c[i])}<td class="${deleted && 'keep'}">${i === 0 && html`${memo(data)} ${tags}`}</td></tr>`;
     })}</tbody>`;
   })}</table></div>`;
 }
-export const journalTable = (entries) => (entries.length
-  ? sidesTable(entries.map((e) => ({ data: e.cur, no: entryLink(e), account: (code) => accLink(code, e.cur.year), tags: flags(e), deleted: e.deleted })), { noName: '番号' })
+export const journalTable = (entries, addedId = null) => (entries.length
+  ? sidesTable(entries.map((e) => ({ data: e.cur, no: entryLink(e), account: (code) => accLink(code, e.cur.year), tags: flags(e), deleted: e.deleted, added: e.id === addedId })), { noName: '番号' })
   : html`<p class="muted">該当する仕訳はありません。</p>`);
 
 export const blankLine = (side) => ({ side, account: '', amount: null, tax: 'none' });

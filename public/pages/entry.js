@@ -1,12 +1,12 @@
-// ホームと仕訳: 入力、訂正、取消、CSV取込
+// ホームと仕訳: 入力欄、訂正、取消、CSV取込
 import * as C from '../shared/core.js';
 import { TAX_CODES } from '../shared/master.js';
 import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, toast, warnBox, yen, ymd } from '../ui/dom.js';
-import { commit, draft, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
+import { commit, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
 import { accountOpts, blankLine, caption, flags, journalTable, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
-function statusBox() {
+export function statusBox() {
   const st = C.inputStatus(S, today()), over = st.missing.filter((m) => m.over), soon = st.missing.filter((m) => !m.over);
   return html`<dl class="inline"><dt>最終入力日時</dt><dd>${st.last ? dt(st.last) : 'まだ入力がありません'}</dd><dt>最後の取引日</dt><dd>${st.lastDate ? ymd(st.lastDate) : '—'}</dd></dl>
   ${over.length > 0 && html`<div class="note bad">取引の入力がなく、1日の取引の入力期限を過ぎた月: ${over.map((m) => ymd(m.month)).slice(-12).join('、')}</div>`}
@@ -16,7 +16,7 @@ pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で開始残高を訂正してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
-  main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/new">仕訳を入力</a></div>${caption()}
+  main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/journal">仕訳を入力</a></div>${caption()}
     ${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
@@ -26,15 +26,18 @@ pages[''] = () => {
     <h2>最近入力した仕訳</h2>${journalTable(C.entriesOf(S, year).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 8))}`.s;
 };
 
-pages.new = () => entryForm(draft ?? { date: today().startsWith(String(year)) ? today() : `${year}-12-31`, source: null, description: '', partner: '', lines: [blankLine('D'), blankLine('C')] });
-pages.edit = (id) => { const e = S.entries.get(id); return e && !e.deleted ? entryForm(e.cur, e) : notFound(); };
-function entryForm(src, editing = null) {
-  setDraft(null);
+pages.edit = (id) => {
+  const e = S.entries.get(id);
+  if (!e || e.deleted) return notFound();
+  main.innerHTML = html`<h1>仕訳の訂正 ${e.id}</h1><div id="entry"></div>`.s;
+  entryForm($('#entry'), e.cur, (key) => { location.hash = `#/entry/${key}`; }, e);
+};
+export const blankEntry = () => ({ date: today().startsWith(String(year)) ? today() : `${year}-12-31`, source: null, description: '', partner: '', lines: [blankLine('D'), blankLine('C')] });
+/** 仕訳の入力欄を root の中に表示する。src は最初の内容、done は登録した仕訳番号を受け取る関数、editing は訂正する仕訳 */
+export function entryForm(root, src, done, editing = null) {
   const y = editing ? editing.cur.year : year, opening = src.source === 'opening';
   let lines = structuredClone(src.lines);
-  main.innerHTML = html`<h1>${editing ? `仕訳の訂正 ${editing.id}` : opening ? '開始残高の登録' : '仕訳入力'}</h1>
-  ${!editing && !opening && statusBox()}
-  <form autocomplete="off"><div class="row">
+  root.innerHTML = html`<form autocomplete="off"><div class="row">
     <label class="f">取引日${dateInput('date', src.date, { min: `${y}-01-01`, max: `${y}-12-31`, required: true, readonly: opening })}</label>
     <label class="f grow">摘要<input name="description" class="wide" maxlength="200" value="${src.description}"></label>
     <label class="f grow">取引先<input name="partner" list="partners" maxlength="100" value="${src.partner}"></label>
@@ -45,7 +48,7 @@ function entryForm(src, editing = null) {
   <div id="diff" class="note" aria-live="polite"></div></div>
   ${editing && html`<label class="f reason">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200"></label>`}
   <p class="actions row"><button class="primary" name="go">${editing ? '訂正を登録' : '登録'}</button>${editing && html`<a class="btn" href="#/entry/${editing.id}">やめる</a>`}</p></form>`.s;
-  const form = $('form');
+  const form = $('form', root);
 
   const totals = () => {
     const t = { D: 0, C: 0 };
@@ -101,7 +104,7 @@ function entryForm(src, editing = null) {
     const w = C.entryWarnings(S, data, today(), editing?.id);
     if (w.length && !await dialog(html`<h3>登録前の確認</h3>${warnBox(w)}`, { ok: 'このまま登録', cancel: true })) return;
     const r = await commit([op], editing ? '訂正を登録しました' : '登録しました');
-    if (r) location.hash = `#/entry/${r[0].key}`;
+    if (r) done(r[0].key);
   });
   draw();
 }
@@ -164,7 +167,7 @@ pages.entry = (id) => {
       return html`<div class="rev"><p><b>第${r.rev}版 ${C.OPS[r.op]}</b> ${dt(r.at)} <span class="muted small">操作者 ${r.actor} / 操作ログ ${r.seq}番</span>${r.reason && html`<br>理由: ${r.reason}`}</p>
       ${r.op !== 'delete' && html`<dl>${fld(r, prev, 'date', '取引日')}${fld(r, prev, 'description', '摘要')}${fld(r, prev, 'partner', '取引先')}</dl>${linesTable(r, prev)}`}</div>`;
     })}`.s;
-  $('[data-act=copy]').addEventListener('click', () => { setDraft({ ...structuredClone(e.cur), source: null, date: e.cur.year === year ? e.cur.date : `${year}-12-31` }); location.hash = '#/new'; });
+  $('[data-act=copy]').addEventListener('click', () => { setDraft({ ...structuredClone(e.cur), source: null, date: e.cur.year === year ? e.cur.date : `${year}-12-31` }); location.hash = '#/journal'; });
   $('[data-act=del]')?.addEventListener('click', async () => {
     const reason = await dialog(html`<h3>仕訳 ${e.id} を取消しますか</h3><p>集計から除かれます。内容と取消の記録は履歴に残ります。</p>`, { ok: '取消する', danger: true, reason: true });
     if (reason && await commit([{ kind: 'entry', op: 'delete', key: e.id, reason }], '取消しました')) route();
