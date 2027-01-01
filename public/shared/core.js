@@ -530,9 +530,9 @@ function parseCsv(src) {
 
 /**
  * CSVを仕訳データにして、登録時と同じ検査をする(登録はしない)。取引Noが同じ連続した行を1つの仕訳にする。
- * errors が1件でもあれば取り込めない。
+ * year(選択中の会計年度)以外の取引日は誤りにする。errors が1件でもあれば取り込めない。
  */
-export function readImport(rows, src, today) {
+export function readImport(rows, src, today, year) {
   const out = { entries: [], errors: [], warnings: [] };
   let table;
   try { table = parseCsv(src); } catch (e) { out.errors.push(e.message); return out; }
@@ -549,6 +549,7 @@ export function readImport(rows, src, today) {
     if (cells.length !== head.length) { err(`列の数が見出しと違います(${cells.length}列)`); continue; }
     const r = Object.fromEntries(head.map((h, i) => [h, cells[i]])), no = r['取引No'], date = r['取引日'].replaceAll('/', '-');
     if (!no) { err('取引Noがありません'); continue; }
+    if (/^\d{4}-/.test(date) && Number(date.slice(0, 4)) !== year) err(`取引日が${year}年度ではありません(${r['取引日']})`); // 日付の形の誤りは、後の検査で示す
     const source = { '': null, 通常: null, 開始残高: 'opening' }[r['種別']];
     if (source === undefined) err(`種別は「通常」か「開始残高」です(${r['種別']})`);
     let g = groups.at(-1);
