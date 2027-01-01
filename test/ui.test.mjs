@@ -122,10 +122,15 @@ test('画面: 検索、元帳、CSVの出力と取込', async () => {
   assert.match(page.url(), /deleted=1/);
   const numbers = () => page.locator('#book tbody a[href^="#/entry/"]').allInnerTexts();
   assert.deepEqual(await numbers(), [`${year}-0002`, `${year}-0001`]); // 新しい順
-  const csv = await savedFile(() => button('CSV出力').click());
+  // 印刷するときだけ古い順になり、終わると戻る
+  await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+  assert.deepEqual(await numbers(), [`${year}-0001`, `${year}-0002`]);
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+  assert.deepEqual(await numbers(), [`${year}-0002`, `${year}-0001`]);
+  const csv = await savedFile(() => button('CSV出力(古い順)').click());
   assert.equal(csv.name, `仕訳帳_${year}.csv`);
   assert.equal(csv.text.trim().split('\r\n').length, 5); // 見出しと、2行の仕訳が2件
-  assert.ok(csv.text.indexOf(`${year}-0002`) < csv.text.indexOf(`${year}-0001`)); // CSVも画面と同じ新しい順
+  assert.ok(csv.text.indexOf(`${year}-0001`) < csv.text.indexOf(`${year}-0002`)); // CSVは古い順
   await button('条件を消す').click();
   await main().getByText('1件 / 合計 110,000円').waitFor();
   assert.equal(await slip().getByLabel('摘要').inputValue(), '入力の途中');
@@ -216,6 +221,7 @@ test('画面: メニューのすべての項目を開ける', async () => {
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
   assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書転記', '消費税']);
   assert.deepEqual(await group('全年度共通の項目'), ['CSV取込', '減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
+  assert.equal(await page.locator('#nav .group', { hasText: '帳簿' }).locator('xpath=following-sibling::*[1]').innerText(), '仕訳入力・仕訳帳'); // 「帳簿」の先頭
   for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);
     await page.reload();
