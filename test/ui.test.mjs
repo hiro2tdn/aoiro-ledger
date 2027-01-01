@@ -153,7 +153,8 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await open('#/years', '年度と繰越');
   await button(`${year + 1}年度を追加して残高を繰越`).click();
   await toast(`${year + 1}年度を追加しました`);
-  await main().getByText('前年期末と一致').waitFor();
+  await main().getByRole('link', { name: `${year + 1}-0001` }).waitFor();
+  assert.doesNotMatch((await main().locator('section.panel').allInnerTexts()).join('\n'), /前年の帳簿なし|未繰越|一致/); // 問題がなければ状態を出さない
   assert.equal(await page.locator('#year').inputValue(), String(year + 1));
   await page.locator('#year').selectOption(String(year));
 });
