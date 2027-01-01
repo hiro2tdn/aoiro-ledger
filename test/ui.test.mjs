@@ -201,7 +201,7 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await page.locator('#year').selectOption(String(year));
 });
 
-test('画面: 書類と、全データの書き出し・確認', async () => {
+test('画面: 書類と、データ書き出し・確認', async () => {
   await open('#/docs/edit', '書類の記入内容');
   await page.getByLabel('責任者').fill('見本 花子');
   await button('保存').click();
@@ -212,7 +212,7 @@ test('画面: 書類と、全データの書き出し・確認', async () => {
   assert.match(doc.text, /見本 花子/);
   assert.match(doc.text, /&#60;b&#62;見本/); // 事業者名に含まれる記号
 
-  await open('#/data', '全データの書き出し・確認');
+  await open('#/data', 'データ書き出し・確認');
   await main().getByText('異常はありません').waitFor();
   const file = await savedFile(() => button('全データを書き出す').click());
   await page.locator('#check').setInputFiles(file.path);
@@ -220,12 +220,15 @@ test('画面: 書類と、全データの書き出し・確認', async () => {
 });
 
 test('画面: メニューのすべての項目を開ける', async () => {
-  const links = await page.locator('#home, #nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
+  const links = await page.locator('#nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
   assert.equal(links.length, 18);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
-  assert.deepEqual(await group('年度で切り替わる項目'), ['仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・取消の履歴', '残高試算表', '決算書', '消費税']);
-  assert.deepEqual(await group('全年度共通の項目'), ['減価償却資産', '勘定科目', '年度・繰越・事業者名', 'システム関係書類', '操作説明書', '全データの書き出し・確認', '操作ログ']);
+  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・取消の履歴', '残高試算表', '決算書', '消費税']);
+  assert.deepEqual(await group('全年度共通の項目'), ['減価償却資産', '勘定科目', '年度・繰越・事業者名', 'システム関係書類', '操作説明書', 'データ書き出し・確認', '操作ログ']);
+  // ホームのほかは、どの項目も小見出しの下にある
+  assert.deepEqual(await page.locator('#nav h2 + a').allInnerTexts(), []);
+  assert.equal(await page.locator('#nav-year').locator('xpath=preceding-sibling::*').innerText(), 'ホーム'); // 見出しの上
   assert.equal(await page.locator('#nav .group', { hasText: '帳簿' }).locator('xpath=following-sibling::*[1]').innerText(), '仕訳入力・仕訳帳'); // 「帳簿」の先頭
   for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);

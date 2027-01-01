@@ -4,15 +4,16 @@ import { ME, needsAdmin, S, setYear } from './store.js';
 
 /** 画面の名前(URLの # の後)と、表示する関数。pages/ の各ファイルが登録する */
 export const pages = {};
-// 会計年度の選択で内容が変わる項目(ホームも変わるが、どの分類にも入らないので、index.html で会計年度の上に単独で置く)
+// 会計年度の選択で内容が変わる項目。ホームは帳簿にも決算にも入らないので、見出しの上(会計年度のすぐ下)に置く
+const HOME = [['', 'ホーム']];
 const YEAR_NAV = [
   '帳簿', ['journal', '仕訳入力・仕訳帳'], ['import', '仕訳の一括入力'], ['ledger', '総勘定元帳'], ['history', '訂正・取消の履歴'],
   '決算', ['trial', '残高試算表'], ['kessan', '決算書'], ['tax', '消費税'],
 ];
 // どの会計年度を選んでいても同じ内容の項目
 const COMMON_NAV = [
-  ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度・繰越・事業者名'],
-  '書類・データ', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '全データの書き出し・確認'], ['log', '操作ログ'],
+  '資産・設定', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度・繰越・事業者名'],
+  '書類・データ', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', 'データ書き出し・確認'], ['log', '操作ログ'],
 ];
 // 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
 const ADMIN_NAV = ['管理者メニュー', ['users', '利用者の管理'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', '復元手順']];
@@ -41,13 +42,11 @@ export function route() {
   $('#who').textContent = ME.email;
   $('#alert').hidden = !attention;
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
-  $('#home').hidden = !ready;
-  if (current === '') $('#home').setAttribute('aria-current', 'page'); else $('#home').removeAttribute('aria-current');
   // ほかの項目の位置が変わらないよう、管理者用は一番下に足す
   const items = (nav) => nav.map((n) => (Array.isArray(n)
     ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>`
     : html`<span class="group">${n}</span>`));
-  $('#nav').innerHTML = html`${ready && html`<section class="by-year" aria-labelledby="nav-year"><h2 id="nav-year">年度で切り替わる項目</h2>${items(YEAR_NAV)}</section>
+  $('#nav').innerHTML = html`${ready && html`<section class="by-year" aria-labelledby="nav-year">${items(HOME)}<h2 id="nav-year">年度で切り替わる項目</h2>${items(YEAR_NAV)}</section>
     <section aria-labelledby="nav-common"><h2 id="nav-common">全年度共通の項目</h2>${items(COMMON_NAV)}</section>`}${ME.admin && html`<section>${items(ADMIN_NAV)}</section>`}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   const found = Object.hasOwn(pages, name) && name !== 'setup' && !denied;
