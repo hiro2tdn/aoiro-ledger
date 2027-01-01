@@ -14,8 +14,8 @@ export function statusBox() {
 }
 pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
-  if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度と繰越」画面で開始残高を訂正してください。`);
-  if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度と繰越」画面で繰越してください。`);
+  if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度・繰越・事業者名」画面で開始残高を訂正してください。`);
+  if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度・繰越・事業者名」画面で繰越してください。`);
   main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/journal">仕訳を入力</a></div>${caption()}
     ${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
     ${warnBox(warns)}
@@ -163,7 +163,7 @@ pages.entry = (id) => {
     <dl>${fld(last, null, 'date', '取引日')}${fld(last, null, 'description', '摘要')}${fld(last, null, 'partner', '取引先')}
     <dt>登録日時</dt><dd>${dt(e.createdAt)}(取引日から${C.elapsedDays(e.createdAt, e.cur.date)}日 / 入力期限 ${ymd(C.inputDeadline(e.cur.date))}) ${flags(e)}</dd></dl>
     ${linesTable(last)}
-    <h2>訂正・削除の履歴</h2><p class="muted small">新しい順。直前の版から変わった箇所に色を付けています。</p>
+    <h2>訂正・取消の履歴</h2><p class="muted small">新しい順。直前の版から変わった箇所に色を付けています。</p>
     ${[...e.revs].reverse().map((r) => {
       const prev = e.revs[r.rev - 2]?.data;
       return html`<div class="rev"><p><b>第${r.rev}版 ${C.OPS[r.op]}</b> ${dt(r.at)} <span class="muted small">操作者 ${r.actor} / 操作ログ ${r.seq}番</span>${r.reason && html`<br>理由: ${r.reason}`}</p>

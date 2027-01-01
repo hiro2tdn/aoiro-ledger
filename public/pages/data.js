@@ -34,7 +34,7 @@ pages.setup = () => {
     <label class="f">最初の会計年度<input name="year" class="short" inputmode="numeric" pattern="20[0-9]{2}" required value="${y}"></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(y))}</select></label></div>
     <p class="actions"><button class="primary">帳簿を作成</button></p></form>
-  <details><summary>書き出したデータを取り込む</summary><p>「帳簿データの控え」画面で書き出したファイルか、${ME.admin ? '' : 'アプリの管理者から受け取った'}バックアップを選ぶと、帳簿全体を取り込みます。</p>
+  <details><summary>書き出したデータを取り込む</summary><p>「全データの書き出し・確認」画面で書き出したファイルか、${ME.admin ? '' : 'アプリの管理者から受け取った'}バックアップを選ぶと、帳簿全体を取り込みます。</p>
   <p><label class="f">書き出したファイル(JSON)<input type="file" id="import" accept=".json,application/json"></label></p></details>${ME.admin && html`<p><a href="#/users">管理者メニューへ</a></p>`}`.s;
   const f = $('form');
   f.year.addEventListener('input', () => { f.scheme.value = defaultScheme(Number(f.year.value)); });
@@ -62,7 +62,7 @@ async function checkFile(content) {
     ${!r.diff && r.added > 0 && html`<p class="muted small">ファイルを書き出した後に${yen(r.added)}件の操作があるため、件数や残高が違うことがあります。</p>`}`.s;
 }
 pages.data = () => {
-  main.innerHTML = html`<h1>帳簿データの控え</h1><p>自分の帳簿の全データを、訂正・取消の履歴も含めて1つのファイルに書き出します。${ME.admin ? 'バックアップは毎日自動で行うので' : 'バックアップはアプリの管理者が行うので'}、手元にも残したいときだけ使ってください。</p>
+  main.innerHTML = html`<h1>全データの書き出し・確認</h1><p>自分の帳簿の全データを、訂正・取消の履歴も含めて1つのファイルに書き出します。${ME.admin ? 'バックアップは毎日自動で行うので' : 'バックアップはアプリの管理者が行うので'}、手元にも残したいときだけ使ってください。</p>
     <p class="row"><button class="primary" id="dl">全データを書き出す</button></p>
     <h2>書き出したファイルを確認</h2><p>ファイルが壊れていないか、今の帳簿と一致するかを調べます。帳簿は変わりません。</p>
     <p><label class="f">書き出したファイル(JSON)<input type="file" id="check" accept=".json,application/json"></label></p><div id="checked" role="status"></div>
