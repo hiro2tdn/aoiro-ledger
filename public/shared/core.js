@@ -355,16 +355,13 @@ export function taxSummary(state, year) {
   const { scheme } = state.years.get(String(year));
   const national = r10.national + r8.national, booked = r10.tax + r8.tax;
   // 国税・地方税とも100円未満切捨て
-  const calc = (key) => {
-    const s = SCHEMES[key], deduction = Math.floor(national * s.deduct / 100);
-    const nationalDue = floorTo(national - deduction, 100), localDue = floorTo(nationalDue * 22 / 78, 100);
-    return { key, ...s, deduction, nationalDue, localDue, total: nationalDue + localDue };
-  };
+  const s = SCHEMES[scheme], deduction = Math.floor(national * s.deduct / 100);
+  const nationalDue = floorTo(national - deduction, 100), localDue = floorTo(nationalDue * 22 / 78, 100);
   return {
     detail: t, r10, r8, national, booked, purchaseTax: t.p10.tax + t.p8.tax,
     // 基準期間の判定に使う課税売上高。免税期間の売上は税抜きにしない(消費税法基本通達1-4-5)
     judgeSales: r10.net + r8.net + t.s_export.net + t.exempt_period.net,
-    schemes: ['2wari', '3wari', scheme.startsWith('kani') ? scheme : 'kani50'].map(calc), selected: calc(scheme),
+    selected: { key: scheme, ...s, deduction, nationalDue, localDue, total: nationalDue + localDue },
   };
 }
 

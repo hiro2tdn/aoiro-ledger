@@ -176,7 +176,7 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await button('登録').click();
   await title('減価償却資産');
   await main().getByRole('link', { name: 'パソコン' }).waitFor();
-  await open('#/kessan', '決算書転記');
+  await open('#/kessan', '決算書');
   assert.match(await main().innerText(), /減価償却費の仕訳\(0円\)が一致していません[\s\S]*パソコン/);
 
   await open('#/accounts/new', '科目を追加');
@@ -219,7 +219,7 @@ test('画面: メニューのすべての項目を開ける', async () => {
   assert.equal(links.length, 17);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
-  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書転記', '消費税']);
+  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書', '消費税']);
   assert.deepEqual(await group('全年度共通の項目'), ['CSV取込', '減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
   assert.equal(await page.locator('#nav .group', { hasText: '帳簿' }).locator('xpath=following-sibling::*[1]').innerText(), '仕訳入力・仕訳帳'); // 「帳簿」の先頭
   for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
