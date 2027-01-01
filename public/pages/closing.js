@@ -51,7 +51,7 @@ pages.tax = () => {
     <p>仮受・仮払消費税を精算し、納付税額(${sel.name}: ${yen(sel.total)}円)を未払消費税に計上する仕訳を作ります。差額は雑収入(不足時は雑費)になります。すべての取引を入力した後に作ってください。ボタンを押すと仕訳入力の画面が開き、そこで「登録」を押すまで記録されません。</p>
     <p><button id="draft" class="primary">決算整理仕訳を作る</button></p>`
     : html`<p class="muted">精算する仮受・仮払消費税の残高はありません。</p>`}`.s;
-  $('#draft')?.addEventListener('click', () => { setDraft(d); location.hash = '#/new'; });
+  $('#draft')?.addEventListener('click', () => { setDraft(d); location.hash = '#/journal'; });
 };
 
 pages.assets = (id) => {

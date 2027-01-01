@@ -18,6 +18,7 @@ const title = (name) => page.getByRole('heading', { level: 1, name, exact: true 
 const open = async (hash, name) => { await page.evaluate((h) => { location.hash = h; }, hash); await title(name); };
 const toast = (text) => page.locator('#toast.on', { hasText: text }).waitFor();
 const button = (name, root = main()) => root.getByRole('button', { name, exact: true });
+const slip = () => page.locator('#slip');
 const dialog = () => page.locator('#dialog');
 const savedFile = async (click) => { const [d] = await Promise.all([page.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), path: await d.path(), text: readFileSync(await d.path(), 'utf8') }; };
 /** 仕訳入力の画面で、借方・貸方が1行ずつの仕訳を入力する */
@@ -26,8 +27,8 @@ async function fillEntry(debit, credit, amount, description) {
   await line('D').getByLabel('勘定科目').selectOption({ label: debit });
   await line('C').getByLabel('勘定科目').selectOption({ label: credit });
   await line('D').getByLabel('金額').fill(amount);
-  await page.getByLabel('摘要').fill(description);
-  await page.getByLabel('取引先').fill('見本商事');
+  await slip().getByLabel('摘要').fill(description);
+  await slip().getByLabel('取引先').fill('見本商事');
 }
 
 before(async () => {
@@ -48,14 +49,18 @@ test('画面: 初期設定から、仕訳の登録・訂正・取消まで', asy
   await button('帳簿を作成').click();
   await title('年度と繰越');
 
-  await open('#/new', '仕訳入力');
-  assert.equal(await page.locator('.ymd').inputValue(), shown);
+  await open('#/journal', '仕訳入力・仕訳帳');
+  assert.equal(await slip().locator('.ymd').inputValue(), shown);
   await fillEntry('売掛金', '売上', '110000', '1月分');
   assert.equal(await page.locator('[data-side=C] .amt').inputValue(), '110,000'); // 反対側の金額も合わせる
   assert.equal(await page.locator('#diff').innerText(), '貸借が一致しています。');
   await button('税込で入力した').click();
   assert.deepEqual(await page.locator('[data-side=C] .amt').evaluateAll((xs) => xs.map((x) => x.value)), ['100,000', '10,000']);
   await button('登録').click();
+  // 同じ画面のまま、登録した仕訳が下の仕訳帳に出て、入力欄は空に戻る
+  await page.locator('#book tbody.added', { hasText: '1月分' }).waitFor();
+  assert.equal(await slip().getByLabel('摘要').inputValue(), '');
+  await page.locator('#book').getByRole('link', { name: `${year}-0001` }).click();
   await title(`仕訳 ${year}-0001`);
 
   // 訂正には理由が要る。履歴に訂正前の内容が残る
@@ -71,9 +76,10 @@ test('画面: 初期設定から、仕訳の登録・訂正・取消まで', asy
 
   // 複写して登録し、取り消す
   await button('複写して入力').click();
-  await title('仕訳入力');
-  await page.getByLabel('摘要').fill('複写');
+  await title('仕訳入力・仕訳帳');
+  await slip().getByLabel('摘要').fill('複写');
   await button('登録').click();
+  await page.locator('#book').getByRole('link', { name: `${year}-0002` }).click();
   await title(`仕訳 ${year}-0002`);
   await button('取消(削除)').click();
   await dialog().getByLabel('理由(必須)').fill('重複');
@@ -82,7 +88,7 @@ test('画面: 初期設定から、仕訳の登録・訂正・取消まで', asy
   await main().getByText(/に取消されました。理由: 重複/).waitFor();
 
   // 貸借が一致しなければ登録しない
-  await open('#/new', '仕訳入力');
+  await open('#/journal', '仕訳入力・仕訳帳');
   await fillEntry('現金', '売上', '500', '不一致');
   await page.locator('[data-add=C]').click();
   await page.locator('[data-side=C] .line').last().getByLabel('勘定科目').selectOption({ label: '売上' });
@@ -94,15 +100,30 @@ test('画面: 初期設定から、仕訳の登録・訂正・取消まで', asy
 });
 
 test('画面: 検索、元帳、CSVの出力と取込', async () => {
-  await open('#/journal', '仕訳帳');
+  await open('#/journal', '仕訳入力・仕訳帳');
   assert.match(await main().innerText(), /1件 \/ 合計 110,000円/);
+  // 検索しても、入力中の仕訳は消えない
+  await slip().getByLabel('摘要').fill('入力の途中');
+  await page.getByText('仕訳帳の検索').click();
   await page.getByLabel('取消済みも表示').check();
   await page.getByLabel('金額(以上)').fill('100,000');
   await button('検索').click();
   await main().getByText('2件 / 合計 110,000円(取消分を除く)').waitFor();
+  assert.equal(await slip().getByLabel('摘要').inputValue(), '入力の途中');
+  assert.match(page.url(), /deleted=1/);
+  const numbers = () => page.locator('#book tbody a[href^="#/entry/"]').allInnerTexts();
+  assert.deepEqual(await numbers(), [`${year}-0002`, `${year}-0001`]); // 新しい順
   const csv = await savedFile(() => button('CSV出力').click());
   assert.equal(csv.name, `仕訳帳_${year}.csv`);
   assert.equal(csv.text.trim().split('\r\n').length, 5); // 見出しと、2行の仕訳が2件
+  assert.ok(csv.text.indexOf(`${year}-0001`) < csv.text.indexOf(`${year}-0002`)); // CSVは古い順
+  await button('条件を消す').click();
+  await main().getByText('1件 / 合計 110,000円').waitFor();
+  assert.equal(await slip().getByLabel('摘要').inputValue(), '入力の途中');
+  await page.goto(`${URL_}/#/journal?late=1&all=1`); // 条件つきで開くと、入力欄は閉じている
+  await page.reload();
+  await page.locator('#book').waitFor();
+  assert.equal(await slip().isVisible(), false);
 
   await open(`#/ledger/401/${year}`, '総勘定元帳');
   assert.match(await main().innerText(), /売掛金[\s\S]*訂正後[\s\S]*100,000/);
@@ -116,19 +137,19 @@ test('画面: 検索、元帳、CSVの出力と取込', async () => {
   await page.locator('#file').setInputFiles({ name: 'ok.csv', mimeType: 'text/csv', buffer: Buffer.from(sample.text) });
   await button('1件を登録').click();
   await button('登録する', dialog()).click();
-  await title('仕訳帳');
+  await title('仕訳入力・仕訳帳');
   assert.match(await main().innerText(), /2件 \/ 合計 220,000円/);
 });
 
 test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await open('#/tax', '消費税');
   await button('決算整理仕訳を作る').click();
-  await title('仕訳入力');
+  await title('仕訳入力・仕訳帳');
   assert.match(await page.locator('#diff').innerText(), /一致しています/);
   await button('登録').click();
-  await button('このまま登録', dialog()).or(main().getByText('第1版 登録')).first().waitFor(); // 12月31日以外は、未来の日付の確認が出る
+  await button('このまま登録', dialog()).or(page.locator('#book tbody.added')).first().waitFor(); // 12月31日以外は、未来の日付の確認が出る
   if (await dialog().isVisible()) await button('このまま登録', dialog()).click();
-  await title(`仕訳 ${year}-0004`);
+  await page.locator('#book tbody.added', { hasText: `${year}-0004` }).waitFor();
 
   await open('#/assets/new', '減価償却資産の登録');
   await page.getByLabel('名称').fill('パソコン');
@@ -180,12 +201,12 @@ test('画面: 書類と、帳簿データの控え', async () => {
 
 test('画面: メニューのすべての項目を開ける', async () => {
   const links = await page.locator('#nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
-  assert.equal(links.length, 18);
+  assert.equal(links.length, 17);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
-  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力', '仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書転記', '消費税']);
+  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書転記', '消費税']);
   assert.deepEqual(await group('全年度共通の項目'), ['CSV取込', '減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
-  for (const href of [...links, '#/history', '#/log?all=1', '#/accounts/101']) {
+  for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);
     await page.reload();
     await main().locator('h1').waitFor();
