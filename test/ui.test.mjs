@@ -143,6 +143,9 @@ test('画面: 検索、元帳、CSVの出力と取込', async () => {
   const sample = await savedFile(() => button('見本をダウンロード').click());
   await page.locator('#file').setInputFiles({ name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\r\n1,2\r\n') });
   await main().getByText('見出しの列がありません').waitFor();
+  await page.locator('#file').setInputFiles({ name: 'other.csv', mimeType: 'text/csv', buffer: Buffer.from(sample.text.replaceAll(`${year}/`, `${year - 1}/`)) });
+  await main().getByText(`2行目: 取引日が${year}年度ではありません`).waitFor();
+  assert.equal(await page.locator('#go').count(), 0);
   await page.locator('#file').setInputFiles({ name: 'ok.csv', mimeType: 'text/csv', buffer: Buffer.from(sample.text) });
   await button('1件を登録').click();
   await button('登録する', dialog()).click();
@@ -214,8 +217,8 @@ test('画面: メニューのすべての項目を開ける', async () => {
   assert.equal(links.length, 17);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
-  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書', '消費税']);
-  assert.deepEqual(await group('全年度共通の項目'), ['CSV取込', '減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
+  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', 'CSV取込', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書', '消費税']);
+  assert.deepEqual(await group('全年度共通の項目'), ['減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
   for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);
     await page.reload();
