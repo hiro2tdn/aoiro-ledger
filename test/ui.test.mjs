@@ -220,12 +220,13 @@ test('画面: 書類と、全データの書き出し・確認', async () => {
 });
 
 test('画面: メニューのすべての項目を開ける', async () => {
-  const links = await page.locator('#home, #nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
+  const links = await page.locator('#nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
   assert.equal(links.length, 17);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
-  assert.deepEqual(await group('年度で切り替わる項目'), ['仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・取消の履歴', '残高試算表', '決算書', '消費税']);
+  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・取消の履歴', '残高試算表', '決算書', '消費税']);
   assert.deepEqual(await group('全年度共通の項目'), ['減価償却資産', '勘定科目', '年度・繰越・事業者名', 'システム関係書類', '操作説明書', '全データの書き出し・確認']);
+  assert.equal(await page.locator('#nav-year').locator('xpath=preceding-sibling::*').innerText(), 'ホーム'); // 見出しの上
   assert.equal(await page.locator('#nav .group', { hasText: '帳簿' }).locator('xpath=following-sibling::*[1]').innerText(), '仕訳入力・仕訳帳'); // 「帳簿」の先頭
   for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);
