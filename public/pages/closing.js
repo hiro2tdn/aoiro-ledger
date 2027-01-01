@@ -1,4 +1,4 @@
-// 決算: 決算書転記、消費税、減価償却資産
+// 決算: 決算書、消費税、減価償却資産
 import * as C from '../shared/core.js';
 import { $, $$, dateInput, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
 import { commit, S, setDraft, year } from '../ui/store.js';
@@ -10,7 +10,7 @@ pages.kessan = () => {
   if (k.assetTotal.end !== k.liabTotal.end) warns.push('貸借対照表の資産合計と負債・資本合計が一致していません。');
   if (k.deprTotal !== k.deprBooked) warns.push(`減価償却の計算欄の必要経費算入額(${yen(k.deprTotal)}円)と、減価償却費の仕訳(${yen(k.deprBooked)}円)が一致していません。`);
   if (C.taxDraft(S, year)) warns.push('仮受消費税・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してください。');
-  main.innerHTML = html`<h1>決算書転記</h1>${caption()}${warnBox(warns)}
+  main.innerHTML = html`<h1>決算書</h1>${caption()}${warnBox(warns)}
     <p class="muted small">確定申告書等作成コーナーの入力順に合わせています。丸数字は令和7年分までの一般用様式の目安です。実際の画面の科目名と照合して入力してください。</p>
     <div class="cols"><section><h2>1. 損益計算書</h2><table class="narrow">
     <tbody>${r('① 売上(収入)金額(雑収入を含む)', k.revenue, 'total')}${r('　うち雑収入', k.misc)}${r('③ 仕入金額', k.purchase)}${r('⑦ 差引金額', k.gross, 'total')}
