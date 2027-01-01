@@ -254,7 +254,7 @@ test('バックアップ: 今の帳簿と比べる', async () => {
   await assert.rejects(C.compareBackup({ ...f, count: 0 }, b.rows), /件数/);
 });
 
-test('CSV取込: 複数行・引用符・開始残高を読み、警告をまとめる', () => {
+test('仕訳の一括入力: 複数行・引用符・開始残高を読み、警告をまとめる', () => {
   const b = new Book(), head = C.IMPORT_COLUMNS.join(',');
   const r = C.readImport(b.rows, `\ufeff${head}\r\n1,2027/01/01,普通預金,"1,000",対象外,元入金,1000,対象外,開始,,開始残高\r\n2,2027-01-05,売掛金,1100,対象外,売上,1000,課税売上10%,"a,""b""",甲社,\r\n2,2027-01-05,,,,仮受消費税,100,課税売上10%,"a,""b""",甲社,\r\n3,2027/01/06,普通預金,5,対象外,事業主借,5,対象外,x,甲社,通常\r\n4,2027/01/06,普通預金,5,対象外,事業主借,5,対象外,x,甲社,通常\r\n`, '2027-01-31', 2027);
   assert.deepEqual(r.errors, []);
@@ -270,7 +270,7 @@ test('CSV取込: 複数行・引用符・開始残高を読み、警告をまと
   assert.equal(b.s.entries.size, 4);
 });
 
-test('CSV取込: 誤りがあれば行番号を示して拒否する', () => {
+test('仕訳の一括入力: 誤りがあれば行番号を示して拒否する', () => {
   const b = new Book(), head = C.IMPORT_COLUMNS.join(',');
   const bad = (re, ...lines) => { const r = C.readImport(b.rows, [head, ...lines].join('\n'), '2027-01-31', 2027); assert.match(r.errors.join('\n'), re); };
   const ok = '1,2027/01/05,普通預金,5,対象外,売掛金,5,対象外,x,甲社,通常';
@@ -289,6 +289,12 @@ test('CSV取込: 誤りがあれば行番号を示して拒否する', () => {
   assert.deepEqual(C.readImport(b.rows, `${head}\n${ok.replace('2027', '2028')}`, '2028-01-31', 2028).errors, []);
   bad(/引用符/, `"${ok}`);
   assert.match(C.readImport(b.rows, '取引No,備考\n', '2027-01-31', 2027).errors.join(), /列がありません.*備考/s);
+  // 「CSV出力」で保存したファイルは、列の不足ではなく理由を示す
+  for (const csv of [C.journalCsv(b.s, []), C.ledgerCsv(b.s, 2027, []), C.historyCsv(b.s, 2027)]) {
+    const { errors } = C.readImport(b.rows, csv, '2027-01-31', 2027);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /「CSV出力」で保存したファイル/);
+  }
   const many = Array.from({ length: C.MAX_OPS + 1 }, (_, i) => ok.replace(/^1/, i + 1));
   bad(/200件まで/, ...many);
 });

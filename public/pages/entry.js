@@ -1,4 +1,4 @@
-// ホームと仕訳: 入力欄、訂正、取消、CSV取込
+// ホームと仕訳: 入力欄、訂正、取消、CSVでの一括入力
 import * as C from '../shared/core.js';
 import { TAX_CODES } from '../shared/master.js';
 import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
@@ -110,16 +110,17 @@ export function entryForm(root, src, done, editing = null) {
 }
 
 pages.import = () => {
-  main.innerHTML = html`<h1>CSV取込</h1>${caption()}
-    <p>取り込めるのは、選択中の${year}年度の仕訳だけです。ほかの年度の仕訳は、「会計年度」を選び直してから取り込んでください。</p>
-    <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に取り込めるのは${C.MAX_OPS}件までです。</p>
+  main.innerHTML = html`<h1>仕訳の一括入力</h1>${caption()}
+    <p>見本の書式で作ったCSVファイルから、新しい仕訳をまとめて登録します。このアプリの「CSV出力」で保存したファイルは使えません。</p>
+    <p>登録できるのは、選択中の${year}年度の仕訳だけです。ほかの年度の仕訳は、「会計年度」を選び直してから登録してください。</p>
+    <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に登録できるのは${C.MAX_OPS}件までです。</p>
     <p class="row"><label class="f">CSVファイル<input type="file" id="file" accept=".csv,text/csv"></label><button id="sample">見本をダウンロード</button></p>
     <div id="result" aria-live="polite"></div>
     <p class="muted small">列の意味は<a href="#/docs/operation-manual">操作説明書</a>にあります。</p>`.s;
   const box = $('#result');
   $('#sample').addEventListener('click', () => {
     const lines = [C.IMPORT_COLUMNS.join(','), `1,${year}/01/31,売掛金,110000,対象外,売上,100000,課税売上10%,1月分,見本商事,通常`, `1,${year}/01/31,,,,仮受消費税,10000,課税売上10%,1月分,見本商事,通常`];
-    download('仕訳取込_見本.csv', `\ufeff${lines.map((l) => `${l}\r\n`).join('')}`);
+    download('仕訳の一括入力_見本.csv', `\ufeff${lines.map((l) => `${l}\r\n`).join('')}`);
   });
   $('#file').addEventListener('change', async (ev) => {
     const file = ev.target.files[0];
@@ -130,7 +131,7 @@ pages.import = () => {
     try { src = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { src = new TextDecoder('shift_jis').decode(buf); } // Excelの既定の文字コード
     const r = C.readImport(rows, src, today(), year);
     if (r.errors.length) {
-      box.innerHTML = html`<p>取り込めない箇所があります。ファイルを直して、もう一度選んでください。</p>${warnBox(r.errors.slice(0, 50), 'bad')}${r.errors.length > 50 && html`<p>ほか${r.errors.length - 50}件</p>`}`.s;
+      box.innerHTML = html`<p>このファイルは登録できません。次の内容を確認して、ファイルを選び直してください。</p>${warnBox(r.errors.slice(0, 50), 'bad')}${r.errors.length > 50 && html`<p>ほか${r.errors.length - 50}件</p>`}`.s;
       return;
     }
     const total = r.entries.reduce((a, e) => a + C.totalOf(e.data), 0);
