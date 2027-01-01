@@ -6,7 +6,7 @@ import { ME, needsAdmin, S, setYear } from './store.js';
 export const pages = {};
 // 会計年度の選択で内容が変わる項目(ホームも変わるが、どの分類にも入らないので、index.html で会計年度の上に単独で置く)
 const YEAR_NAV = [
-  '帳簿', ['journal', '仕訳入力・仕訳帳'], ['import', 'CSV取込'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
+  '帳簿', ['journal', '仕訳入力・仕訳帳'], ['import', '仕訳の一括入力'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
   '決算', ['trial', '残高試算表'], ['kessan', '決算書'], ['tax', '消費税'],
 ];
 // どの会計年度を選んでいても同じ内容の項目
