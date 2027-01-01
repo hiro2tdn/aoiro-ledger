@@ -98,7 +98,7 @@ CloudflareのWorkers BuildsでこのリポジトリをWorkerに接続してお�
 | `src/` | 認証、帳簿ごとのログの読み書き、利用者の登録、バックアップ |
 | `scripts/` | バックアップの検査、復元、外部への取得、画面ファイルのWorkerへの組み込み(公開時に自動実行) |
 
-テストは `npm test` で実行します。
+テストは `npm test` で実行します。画面のテストにはGoogle Chromeを使います。別の場所のChromeやChromiumを使うときは、環境変数 `CHROME_PATH` に実行ファイルの場所を指定します。
 
 ## 対応していないもの
 

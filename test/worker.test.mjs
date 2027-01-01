@@ -1,18 +1,17 @@
 // wrangler dev(workerd + ローカルD1/KV)に対する統合テスト
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { makeBackup } from '../public/shared/core.js';
-import { setupOps } from './helper.mjs';
+import { setupOps, startWorker, wr } from './helper.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'ledger-test-')), PORT = 18787, URL_ = `http://localhost:${PORT}`;
-const wr = (args, opt = {}) => execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, ...opt });
-let proc, jwks, key, team;
+let stop, jwks, key, team;
 
 const token = (claims, { aud = 'aud1', k = key.privateKey } = {}) => new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(team).setAudience(aud).setIssuedAt().setExpirationTime('5m').sign(k);
 const call = async (path, { jwt, body, origin = URL_, method } = {}) => {
@@ -27,14 +26,9 @@ before(async () => {
   jwks = createServer((_, r) => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ keys: [jwk] })); });
   await new Promise((r) => jwks.listen(0, '127.0.0.1', r));
   team = `http://127.0.0.1:${jwks.address().port}`;
-  wr(['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', dir]);
-  proc = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', dir, '--test-scheduled', '--var', 'LOCAL_NO_AUTH:0', '--var', `TEAM_DOMAIN:${team}`, '--var', 'POLICY_AUD:aud1', '--var', 'ADMIN_EMAIL:Me@Example.com', '--var', 'BACKUP_CLIENT_ID:nas.access'],
-    { detached: true, stdio: 'ignore', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
-  for (let i = 0; ; i++) {
-    try { await fetch(URL_); break; } catch { if (i > 150) throw new Error('wrangler dev が起動しません'); await new Promise((r) => setTimeout(r, 200)); }
-  }
+  stop = await startWorker(dir, PORT, { LOCAL_NO_AUTH: 0, TEAM_DOMAIN: team, POLICY_AUD: 'aud1', ADMIN_EMAIL: 'Me@Example.com', BACKUP_CLIENT_ID: 'nas.access' });
 }, { timeout: 60000 });
-after(() => { try { process.kill(-proc.pid); } catch { /* 終了済み */ } jwks?.close(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { stop?.(); jwks?.close(); rmSync(dir, { recursive: true, force: true }); });
 
 const sale = (amount) => ({ kind: 'entry', op: 'create', data: { year: 2027, date: '2027-01-05', source: null, description: "O'Reilly \"引用\"\n改行", partner: '甲社', lines: [{ side: 'D', account: '104', amount, tax: 'none' }, { side: 'C', account: '401', amount, tax: 'none' }] } });
 

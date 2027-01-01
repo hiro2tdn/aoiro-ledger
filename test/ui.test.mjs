@@ -1,0 +1,212 @@
+// 実際のブラウザ(Chrome)で画面を動かす統合テスト。Chromeの場所は CHROME_PATH で変えられる
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { jstNow } from '../public/shared/core.js';
+import { startWorker } from './helper.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'ledger-ui-')), PORT = 18788, URL_ = `http://localhost:${PORT}`;
+const today = jstNow().slice(0, 10), year = Number(today.slice(0, 4)), shown = today.replaceAll('-', '/');
+let stop, browser, page;
+const problems = []; // 画面で起きた例外と、コンソールのエラー
+
+const main = () => page.locator('#main');
+const title = (name) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
+const open = async (hash, name) => { await page.evaluate((h) => { location.hash = h; }, hash); await title(name); };
+const toast = (text) => page.locator('#toast.on', { hasText: text }).waitFor();
+const button = (name, root = main()) => root.getByRole('button', { name, exact: true });
+const dialog = () => page.locator('#dialog');
+const savedFile = async (click) => { const [d] = await Promise.all([page.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), path: await d.path(), text: readFileSync(await d.path(), 'utf8') }; };
+/** 仕訳入力の画面で、借方・貸方が1行ずつの仕訳を入力する */
+async function fillEntry(debit, credit, amount, description) {
+  const line = (s) => page.locator(`[data-side=${s}] .line`);
+  await line('D').getByLabel('勘定科目').selectOption({ label: debit });
+  await line('C').getByLabel('勘定科目').selectOption({ label: credit });
+  await line('D').getByLabel('金額').fill(amount);
+  await page.getByLabel('摘要').fill(description);
+  await page.getByLabel('取引先').fill('見本商事');
+}
+
+before(async () => {
+  stop = await startWorker(dir, PORT, { LOCAL_NO_AUTH: 1 });
+  // LANG がないと、日本語のファイル名を確かめられない
+  browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' }, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }) });
+  page = await browser.newPage({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', (e) => problems.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+}, { timeout: 60000 });
+after(async () => { await browser?.close(); stop?.(); rmSync(dir, { recursive: true, force: true }); });
+
+test('画面: 初期設定から、仕訳の登録・訂正・取消まで', async () => {
+  await page.goto(URL_);
+  await title('初期設定');
+  await page.getByLabel('事業者名(屋号・氏名)').fill('<b>見本</b>商店');
+  await button('帳簿を作成').click();
+  await title('年度と繰越');
+
+  await open('#/new', '仕訳入力');
+  assert.equal(await page.locator('.ymd').inputValue(), shown);
+  await fillEntry('売掛金', '売上', '110000', '1月分');
+  assert.equal(await page.locator('[data-side=C] .amt').inputValue(), '110,000'); // 反対側の金額も合わせる
+  assert.equal(await page.locator('#diff').innerText(), '貸借が一致しています。');
+  await button('税込で入力した').click();
+  assert.deepEqual(await page.locator('[data-side=C] .amt').evaluateAll((xs) => xs.map((x) => x.value)), ['100,000', '10,000']);
+  await button('登録').click();
+  await title(`仕訳 ${year}-0001`);
+
+  // 訂正には理由が要る。履歴に訂正前の内容が残る
+  await main().getByRole('link', { name: '訂正', exact: true }).click();
+  await title(`仕訳の訂正 ${year}-0001`);
+  await page.getByLabel('摘要').fill('<img src=x> 訂正後');
+  await button('訂正を登録').click();
+  assert.equal(await page.getByLabel('訂正の理由(必須)').evaluate((x) => x.validity.valueMissing), true);
+  await page.getByLabel('訂正の理由(必須)').fill('摘要の誤り');
+  await button('訂正を登録').click();
+  await title(`仕訳 ${year}-0001`);
+  assert.match(await main().innerText(), /第2版 訂正[\s\S]*<img src=x> 訂正後[\s\S]*第1版 登録[\s\S]*1月分/); // 入力した記号はそのまま文字で出る
+
+  // 複写して登録し、取り消す
+  await button('複写して入力').click();
+  await title('仕訳入力');
+  await page.getByLabel('摘要').fill('複写');
+  await button('登録').click();
+  await title(`仕訳 ${year}-0002`);
+  await button('取消(削除)').click();
+  await dialog().getByLabel('理由(必須)').fill('重複');
+  await button('取消する', dialog()).click();
+  await toast('取消しました');
+  await main().getByText(/に取消されました。理由: 重複/).waitFor();
+
+  // 貸借が一致しなければ登録しない
+  await open('#/new', '仕訳入力');
+  await fillEntry('現金', '売上', '500', '不一致');
+  await page.locator('[data-add=C]').click();
+  await page.locator('[data-side=C] .line').last().getByLabel('勘定科目').selectOption({ label: '売上' });
+  await page.locator('[data-side=C] .amt').last().fill('400');
+  assert.equal(await page.locator('#diff').innerText(), '貸借の差額: 400円(借方が不足)');
+  await button('登録').click();
+  assert.match(await dialog().innerText(), /借方合計と貸方合計が一致していません/);
+  await button('OK', dialog()).click();
+});
+
+test('画面: 検索、元帳、CSVの出力と取込', async () => {
+  await open('#/journal', '仕訳帳');
+  assert.match(await main().innerText(), /1件 \/ 合計 110,000円/);
+  await page.getByLabel('取消済みも表示').check();
+  await page.getByLabel('金額(以上)').fill('100,000');
+  await button('検索').click();
+  await main().getByText('2件 / 合計 110,000円(取消分を除く)').waitFor();
+  const csv = await savedFile(() => button('CSV出力').click());
+  assert.equal(csv.name, `仕訳帳_${year}.csv`);
+  assert.equal(csv.text.trim().split('\r\n').length, 5); // 見出しと、2行の仕訳が2件
+
+  await open(`#/ledger/401/${year}`, '総勘定元帳');
+  assert.match(await main().innerText(), /売掛金[\s\S]*訂正後[\s\S]*100,000/);
+  await page.locator('#acc').selectOption('all');
+  await button('CSV出力(全科目)').waitFor();
+
+  await open('#/import', 'CSV取込');
+  const sample = await savedFile(() => button('見本をダウンロード').click());
+  await page.locator('#file').setInputFiles({ name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\r\n1,2\r\n') });
+  await main().getByText('見出しの列がありません').waitFor();
+  await page.locator('#file').setInputFiles({ name: 'ok.csv', mimeType: 'text/csv', buffer: Buffer.from(sample.text) });
+  await button('1件を登録').click();
+  await button('登録する', dialog()).click();
+  await title('仕訳帳');
+  assert.match(await main().innerText(), /2件 \/ 合計 220,000円/);
+});
+
+test('画面: 決算整理、資産、科目、年度の追加', async () => {
+  await open('#/tax', '消費税');
+  await button('決算整理仕訳を作る').click();
+  await title('仕訳入力');
+  assert.match(await page.locator('#diff').innerText(), /一致しています/);
+  await button('登録').click();
+  await button('このまま登録', dialog()).or(main().getByText('第1版 登録')).first().waitFor(); // 12月31日以外は、未来の日付の確認が出る
+  if (await dialog().isVisible()) await button('このまま登録', dialog()).click();
+  await title(`仕訳 ${year}-0004`);
+
+  await open('#/assets/new', '減価償却資産の登録');
+  await page.getByLabel('名称').fill('パソコン');
+  await page.locator('.ymd').fill(`${year}/1/1`);
+  await page.getByLabel('取得価額').fill('400000');
+  await page.getByLabel('耐用年数').fill('4');
+  await page.getByLabel('本年分の償却費').fill('100000');
+  await page.getByLabel('事業専用割合').fill('100');
+  await page.getByLabel('必要経費算入額').fill('100000');
+  await button('登録').click();
+  await title('減価償却資産');
+  await main().getByRole('link', { name: 'パソコン' }).waitFor();
+  await open('#/kessan', '決算書転記');
+  assert.match(await main().innerText(), /減価償却費の仕訳\(0円\)が一致していません[\s\S]*パソコン/);
+
+  await open('#/accounts/new', '科目を追加');
+  await page.getByLabel('科目名').fill('研修費');
+  await button('登録').click();
+  await title('勘定科目');
+  await main().getByRole('link', { name: '研修費' }).waitFor();
+
+  await open('#/years', '年度と繰越');
+  await button(`${year + 1}年度を追加して残高を繰越`).click();
+  await toast(`${year + 1}年度を追加しました`);
+  await main().getByText('前年期末と一致').waitFor();
+  assert.equal(await page.locator('#year').inputValue(), String(year + 1));
+  await page.locator('#year').selectOption(String(year));
+});
+
+test('画面: 書類と、帳簿データの控え', async () => {
+  await open('#/docs/edit', '書類の記入内容');
+  await page.getByLabel('責任者').fill('見本 花子');
+  await button('保存').click();
+  await title('システム関係書類');
+  assert.doesNotMatch(await main().innerText(), /未入力の項目: .*責任者/);
+  await button('まとめてダウンロード').click();
+  const doc = await savedFile(() => button('このままダウンロード', dialog()).click());
+  assert.match(doc.text, /見本 花子/);
+  assert.match(doc.text, /&#60;b&#62;見本/); // 事業者名に含まれる記号
+
+  await open('#/data', '帳簿データの控え');
+  await main().getByText('異常はありません').waitFor();
+  const file = await savedFile(() => button('全データを書き出す').click());
+  await page.locator('#check').setInputFiles(file.path);
+  await main().getByText('すべて今の帳簿と一致しました').waitFor();
+});
+
+test('画面: メニューのすべての項目を開ける', async () => {
+  const links = await page.locator('#nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
+  assert.equal(links.length, 18);
+  for (const href of [...links, '#/history', '#/log?all=1', '#/accounts/101']) {
+    await page.goto(`${URL_}/${href}`);
+    await page.reload();
+    await main().locator('h1').waitFor();
+    assert.notEqual(await main().locator('h1').innerText(), '見つかりません', href);
+    assert.doesNotMatch(await main().innerText(), /undefined|NaN|\[object/, href);
+  }
+  await open('#/nothing', '見つかりません');
+});
+
+test('画面: 管理者の操作と、ほかの利用者への非表示', async () => {
+  await open('#/users', '利用者');
+  await page.getByLabel('メールアドレス').fill('a@example.com');
+  await button('追加').click();
+  await main().getByRole('cell', { name: 'a@example.com' }).waitFor();
+  await button('停止').click();
+  await button('停止する', dialog()).click();
+  await main().getByText('停止中').waitFor();
+  await open('#/backup', 'バックアップ');
+  await button('今すぐバックアップ').click();
+  await toast('バックアップしました');
+  assert.equal(await main().locator('.state').innerText(), '正常');
+
+  // 管理者でなければ、メニューにも画面にも出さない
+  await page.route('**/api/log', async (r) => { const res = await r.fetch(), d = await res.json(); d.user.admin = false; await r.fulfill({ response: res, json: d }); });
+  await page.reload();
+  await title('見つかりません');
+  assert.equal(await page.locator('#nav a', { hasText: '利用者' }).count(), 0);
+});
+
+test('画面: 操作中に例外やコンソールのエラーが出ていない', () => assert.deepEqual(problems, []));
