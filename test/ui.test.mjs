@@ -51,11 +51,20 @@ test('画面: 初期設定から、仕訳の登録・訂正・取消まで', asy
 
   await open('#/journal', '仕訳入力・仕訳帳');
   assert.equal(await slip().locator('.ymd').inputValue(), shown);
+  // 消費税の行を追加するボタンは、追加できるときだけ出る
+  const taxrow = page.locator('.taxrow');
+  await fillEntry('普通預金', '売掛金', '110000', '1月分');
+  assert.equal(await taxrow.isVisible(), false);
   await fillEntry('売掛金', '売上', '110000', '1月分');
+  assert.equal(await taxrow.isVisible(), true);
+  await page.locator('[data-side=C]').getByLabel('税区分').selectOption('none');
+  assert.equal(await taxrow.isVisible(), false);
+  await page.locator('[data-side=C]').getByLabel('税区分').selectOption('s10');
   assert.equal(await page.locator('[data-side=C] .amt').inputValue(), '110,000'); // 反対側の金額も合わせる
   assert.equal(await page.locator('#diff').innerText(), '貸借が一致しています。');
   await button('税込で入力した').click();
   assert.deepEqual(await page.locator('[data-side=C] .amt').evaluateAll((xs) => xs.map((x) => x.value)), ['100,000', '10,000']);
+  assert.equal(await taxrow.isVisible(), false);
   await button('登録').click();
   // 同じ画面のまま、登録した仕訳が下の仕訳帳に出て、入力欄は空に戻る
   await page.locator('#book tbody.added', { hasText: '1月分' }).waitFor();
@@ -116,7 +125,7 @@ test('画面: 検索、元帳、CSVの出力と取込', async () => {
   const csv = await savedFile(() => button('CSV出力').click());
   assert.equal(csv.name, `仕訳帳_${year}.csv`);
   assert.equal(csv.text.trim().split('\r\n').length, 5); // 見出しと、2行の仕訳が2件
-  assert.ok(csv.text.indexOf(`${year}-0001`) < csv.text.indexOf(`${year}-0002`)); // CSVは古い順
+  assert.ok(csv.text.indexOf(`${year}-0002`) < csv.text.indexOf(`${year}-0001`)); // CSVも画面と同じ新しい順
   await button('条件を消す').click();
   await main().getByText('1件 / 合計 110,000円').waitFor();
   assert.equal(await slip().getByLabel('摘要').inputValue(), '入力の途中');

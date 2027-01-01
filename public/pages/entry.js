@@ -1,7 +1,7 @@
 // ホームと仕訳: 入力欄、訂正、取消、CSV取込
 import * as C from '../shared/core.js';
 import { TAX_CODES } from '../shared/master.js';
-import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, toast, warnBox, yen, ymd } from '../ui/dom.js';
+import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
 import { commit, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
 import { accountOpts, blankLine, caption, flags, journalTable, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
@@ -44,11 +44,11 @@ export function entryForm(root, src, done, editing = null) {
     <datalist id="partners">${[...new Set(C.entriesOf(S).map((e) => e.cur.partner).filter(Boolean))].map((p) => html`<option value="${p}">`)}</datalist></div>
   <div class="slip"><div class="sides"><section data-side="D"><h2>借方</h2><div class="lines"></div><div class="sum"><span>借方合計</span><span class="t"></span></div><p><button type="button" data-add="D">行を追加</button></p></section>
   <section data-side="C"><h2>貸方</h2><div class="lines"></div><div class="sum"><span>貸方合計</span><span class="t"></span></div><p><button type="button" data-add="C">行を追加</button></p></section></div>
-  ${!opening && html`<div class="row taxrow"><span class="small muted">消費税の行を自動で追加:</span><button type="button" data-tax="in">税込で入力した</button><button type="button" data-tax="ex">税抜で入力した</button></div>`}
+  ${!opening && html`<div class="row taxrow" hidden><span>消費税の行がありません。金額は</span><button type="button" data-tax="in">税込で入力した</button><button type="button" data-tax="ex">税抜で入力した</button></div>`}
   <div id="diff" class="note" aria-live="polite"></div></div>
   ${editing && html`<label class="f reason">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200"></label>`}
   <p class="actions row"><button class="primary" name="go">${editing ? '訂正を登録' : '登録'}</button>${editing && html`<a class="btn" href="#/entry/${editing.id}">やめる</a>`}</p></form>`.s;
-  const form = $('form', root);
+  const form = $('form', root), taxrow = $('.taxrow', form);
 
   const totals = () => {
     const t = { D: 0, C: 0 };
@@ -57,6 +57,8 @@ export function entryForm(root, src, done, editing = null) {
     const box = $('#diff'), ok = t.D > 0 && t.D === t.C;
     box.className = `note ${ok ? 'ok' : t.D === t.C ? '' : 'warn'}`;
     box.textContent = ok ? '貸借が一致しています。' : t.D === t.C ? '金額を入力してください。' : `貸借の差額: ${yen(Math.abs(t.D - t.C))}円(${t.D > t.C ? '貸方' : '借方'}が不足)`;
+    // 消費税の行を追加できるときだけ、追加のボタンを出す
+    if (taxrow) taxrow.hidden = C.addTaxLines(S, lines, true).length === lines.length;
   };
   const draw = () => {
     for (const s of ['D', 'C']) $(`[data-side=${s}] .lines`).innerHTML = html`${lines.map((l, i) => l.side === s && html`<div class="line" data-i="${i}">
@@ -82,6 +84,7 @@ export function entryForm(root, src, done, editing = null) {
         l.tax = S.years.get(String(y)).scheme === 'exempt' && TAX_CODES[def].type ? (TAX_CODES[def].type === 'sale' ? 'exempt_period' : 'none') : def;
         $('[data-k=tax]', row).value = l.tax;
       }
+      totals();
     }
   });
   form.addEventListener('focusout', (ev) => { if (ev.target.dataset.k === 'amount') { const n = parseAmount(ev.target.value); if (n) ev.target.value = yen(n); } });
@@ -89,11 +92,8 @@ export function entryForm(root, src, done, editing = null) {
     const b = ev.target.closest('button');
     if (b?.dataset.add) lines.push(blankLine(b.dataset.add));
     else if (b?.dataset.del) lines.splice(Number(b.dataset.del), 1);
-    else if (b?.dataset.tax) {
-      const next = C.addTaxLines(S, lines, b.dataset.tax === 'in');
-      if (next.length === lines.length) { toast('消費税の行を追加できません。税区分が「課税…」の行に金額を入力してください。消費税の行がすでにある場合は追加しません'); return; }
-      lines = next;
-    } else return;
+    else if (b?.dataset.tax) lines = C.addTaxLines(S, lines, b.dataset.tax === 'in');
+    else return;
     draw();
   });
   onSubmit(form, async (f) => {
