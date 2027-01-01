@@ -2,7 +2,7 @@
 import * as C from '../shared/core.js';
 import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, TAX_CODES, defaultScheme } from '../shared/master.js';
 import { $, $$, alertBox, dialog, html, main, onSubmit, opts, parseAmount, Safe, yen } from '../ui/dom.js';
-import { commit, load, S, setDraft, setYear } from '../ui/store.js';
+import { commit, keepInput, load, openingInput, S, setDraft, setYear } from '../ui/store.js';
 import { accLink, blankLine, schemeOpts, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
@@ -72,7 +72,9 @@ pages.years = () => {
   $$('[data-open]').forEach((b) => b.addEventListener('click', () => {
     const y = Number(b.dataset.open);
     setYear(y);
-    setDraft({ year: y, date: `${y}-01-01`, source: 'opening', description: '開始残高', partner: '', lines: [{ ...blankLine('D'), account: '104' }, { ...blankLine('C'), account: '301' }] });
+    const kept = openingInput(y); // 途中まで入力していれば、続きを出す
+    if (kept) keepInput(kept);
+    else setDraft({ year: y, date: `${y}-01-01`, source: 'opening', description: '開始残高', partner: '', lines: [{ ...blankLine('D'), account: '104' }, { ...blankLine('C'), account: '301' }] });
     location.hash = '#/journal';
   }));
   onSubmit($('#add'), async (d) => {

@@ -203,6 +203,45 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await page.locator('#year').selectOption(String(year));
 });
 
+test('画面: 入力の途中で、ほかの画面へ移っても年度を切り替えても消えない', async () => {
+  const text = () => slip().getByLabel('摘要').inputValue();
+  await open('#/journal', '仕訳入力・仕訳帳');
+  assert.equal(await button('入力を消す').count(), 0);
+  await fillEntry('現金', '売上', '1200', '途中');
+  await button('税込で入力した').click();
+  await page.locator('#year').selectOption(String(year + 1)); // 別の年度には出さない
+  assert.equal(await text(), '');
+  await slip().getByLabel('摘要').fill('翌年度');
+  await page.locator('#year').selectOption(String(year));
+  assert.equal(await text(), '途中');
+  // 複写した仕訳を登録すると、途中だった入力に戻る
+  await open(`#/entry/${year}-0001`, `仕訳 ${year}-0001`);
+  await button('複写して入力').click();
+  await title('仕訳入力・仕訳帳');
+  assert.match(await text(), /訂正後/);
+  assert.equal(await button('入力を消す').count(), 0);
+  await button('登録').click();
+  await button('このまま登録', dialog()).click(); // 同じ内容の仕訳がある
+  await page.locator('#book tbody.added').waitFor();
+  assert.equal(await text(), '途中');
+  assert.deepEqual(await page.locator('#slip .amt').evaluateAll((xs) => xs.map((x) => x.value)), ['1,200', '1,091', '109']);
+  await button('入力を消す').click();
+  assert.equal(await text(), '');
+  assert.equal(await button('入力を消す').count(), 0);
+
+  // 訂正も、理由を含めて残る。「やめる」で消える
+  const edit = () => open(`#/edit/${year}-0001`, `仕訳の訂正 ${year}-0001`), reason = page.getByLabel('訂正の理由(必須)');
+  await edit();
+  await reason.fill('途中の理由');
+  await open('#/accounts', '勘定科目');
+  await edit();
+  assert.equal(await reason.inputValue(), '途中の理由');
+  await main().getByRole('link', { name: 'やめる' }).click();
+  await title(`仕訳 ${year}-0001`);
+  await edit();
+  assert.equal(await reason.inputValue(), '');
+});
+
 test('画面: 「戻る」で一覧の元の位置に戻り、新しく開いた画面は先頭から出る', async () => {
   const at = (y) => page.waitForFunction((v) => scrollY === v, y);
   await open('#/accounts', '勘定科目');
