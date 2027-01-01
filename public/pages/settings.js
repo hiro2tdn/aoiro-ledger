@@ -1,4 +1,4 @@
-// 設定: 勘定科目、年度と繰越
+// 設定: 勘定科目、年度・繰越・事業者名
 import * as C from '../shared/core.js';
 import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, TAX_CODES, defaultScheme } from '../shared/master.js';
 import { $, $$, alertBox, dialog, html, main, onSubmit, opts, parseAmount, Safe, yen } from '../ui/dom.js';
@@ -44,7 +44,7 @@ pages.accounts = (code) => {
 
 pages.years = () => {
   const ys = [...S.years.keys()].map(Number).sort((a, b) => b - a), next = ys[0] + 1, label = { none: '未繰越', stale: '前年期末と不一致' };
-  main.innerHTML = html`<h1>年度と繰越</h1>
+  main.innerHTML = html`<h1>年度・繰越・事業者名</h1>
   <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label>
     <button class="primary">${next}年度を追加して残高を繰越</button></div></form>

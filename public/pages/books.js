@@ -1,4 +1,4 @@
-// 帳簿: 仕訳帳、総勘定元帳、残高試算表、訂正・削除履歴、操作ログ
+// 帳簿: 仕訳帳、総勘定元帳、残高試算表、訂正・取消の履歴、操作ログ
 import * as C from '../shared/core.js';
 import { $, $$, alertBox, dateInput, download, dt, html, main, nz, parseAmount, Safe, yen, ymd } from '../ui/dom.js';
 import { draft, rows, S, setDraft, setYear, year } from '../ui/store.js';
@@ -117,7 +117,7 @@ pages.history = () => {
   const brief = (d, seq) =>
     html`${ymd(d.date)} ${d.description} ${d.partner && `/ ${d.partner}`}<br>${['D', 'C'].map((s) =>
       html`${s === 'D' ? '借' : '貸'} ${d.lines.filter((l) => l.side === s).map((l) => `${C.accountNameAt(S, l.account, seq)} ${yen(l.amount)}`).join('、')}<br>`)}`;
-  main.innerHTML = html`<div class="row between head"><h1>訂正・削除履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
+  main.innerHTML = html`<div class="row between head"><h1>訂正・取消の履歴</h1><button id="csv">全仕訳の履歴をCSV出力</button></div>${caption()}
     ${revs.length ? html`<div class="scroll"><table class="broad"><thead><tr><th>仕訳番号</th><th>操作</th><th>操作日時</th><th>理由</th><th>訂正前</th><th>訂正後</th></tr></thead>
       <tbody>${revs.map(({ e, r }) => {
         const p = e.revs[r.rev - 2];
@@ -126,13 +126,13 @@ pages.history = () => {
       })}</tbody></table></div>`
       : html`<p class="muted">${year}年に訂正・取消した仕訳はありません。</p>`}
     <p class="no-print">科目や年度の変更も含むすべての操作は<a href="#/log">操作ログ</a>にあります。</p>`.s;
-  $('#csv').addEventListener('click', () => download(`訂正削除履歴_${year}.csv`, C.historyCsv(S, year)));
+  $('#csv').addEventListener('click', () => download(`訂正取消の履歴_${year}.csv`, C.historyCsv(S, year)));
 };
 
 const KINDS = { entry: '仕訳', account: '勘定科目', year: '年度', asset: '減価償却資産', settings: '事業者名・書類の記入内容' };
 pages.log = (_, q) => {
   const all = !!q.get('all'), log = [...rows].reverse(), shown = all ? log : log.slice(0, 100);
-  main.innerHTML = html`<h1>操作ログ</h1><p class="no-print"><a href="#/history">訂正・削除履歴へ戻る</a></p>
+  main.innerHTML = html`<h1>操作ログ</h1><p class="no-print"><a href="#/history">訂正・取消の履歴へ戻る</a></p>
     <p class="muted small">全年度のすべての登録・訂正・取消を記録した、変更できないログです。${rows.length}件中${shown.length}件を表示。${!all && rows.length > 100 && html`<a href="#/log?all=1">すべて表示</a>`}</p>
     <div class="scroll"><table class="broad"><thead><tr><th class="n">番号</th><th>日時</th><th>対象</th><th>操作</th><th>理由</th><th>操作者</th></tr></thead>
     <tbody>${shown.map((r) => html`<tr><td class="n">${r.seq}</td><td class="nw">${ymd(r.at.slice(0, 19)).replace('T', ' ')}</td>

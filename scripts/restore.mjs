@@ -1,5 +1,5 @@
 // バックアップを検査して復元用SQLを作る。 使い方: npm run restore:sql -- <file.json> <出力.sql> [帳簿番号]
-// 帳簿番号を省くと1(管理者の帳簿)。2以降は、先に管理者メニューの「利用者」で同じ番号の利用者を登録しておく。
+// 帳簿番号を省くと1(管理者の帳簿)。2以降は、先に管理者メニューの「利用者の管理」で同じ番号の利用者を登録しておく。
 // 復元先は、マイグレーション適用直後の空のデータベースに限る(データがあれば主キー重複で失敗する)。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { checkBackup, LOG_COLS as COLS } from '../public/shared/core.js';

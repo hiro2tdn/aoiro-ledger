@@ -47,7 +47,7 @@ test('画面: 初期設定から、仕訳の登録・訂正・取消まで', asy
   await title('初期設定');
   await page.getByLabel('事業者名(屋号・氏名)').fill('<b>見本</b>商店');
   await button('帳簿を作成').click();
-  await title('年度と繰越');
+  await title('年度・繰越・事業者名');
 
   await open('#/journal', '仕訳入力・仕訳帳');
   assert.equal(await slip().locator('.ymd').inputValue(), shown);
@@ -190,7 +190,7 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await title('勘定科目');
   await main().getByRole('link', { name: '研修費' }).waitFor();
 
-  await open('#/years', '年度と繰越');
+  await open('#/years', '年度・繰越・事業者名');
   await button(`${year + 1}年度を追加して残高を繰越`).click();
   await toast(`${year + 1}年度を追加しました`);
   const added = main().locator('section.panel', { has: page.getByRole('heading', { name: `${year + 1}年` }) });
@@ -201,7 +201,7 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await page.locator('#year').selectOption(String(year));
 });
 
-test('画面: 書類と、帳簿データの控え', async () => {
+test('画面: 書類と、全データの書き出し・確認', async () => {
   await open('#/docs/edit', '書類の記入内容');
   await page.getByLabel('責任者').fill('見本 花子');
   await button('保存').click();
@@ -212,7 +212,7 @@ test('画面: 書類と、帳簿データの控え', async () => {
   assert.match(doc.text, /見本 花子/);
   assert.match(doc.text, /&#60;b&#62;見本/); // 事業者名に含まれる記号
 
-  await open('#/data', '帳簿データの控え');
+  await open('#/data', '全データの書き出し・確認');
   await main().getByText('異常はありません').waitFor();
   const file = await savedFile(() => button('全データを書き出す').click());
   await page.locator('#check').setInputFiles(file.path);
@@ -224,8 +224,8 @@ test('画面: メニューのすべての項目を開ける', async () => {
   assert.equal(links.length, 17);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
-  assert.deepEqual(await group('年度で切り替わる項目'), ['仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書', '消費税']);
-  assert.deepEqual(await group('全年度共通の項目'), ['減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
+  assert.deepEqual(await group('年度で切り替わる項目'), ['仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・取消の履歴', '残高試算表', '決算書', '消費税']);
+  assert.deepEqual(await group('全年度共通の項目'), ['減価償却資産', '勘定科目', '年度・繰越・事業者名', 'システム関係書類', '操作説明書', '全データの書き出し・確認']);
   assert.equal(await page.locator('#nav .group', { hasText: '帳簿' }).locator('xpath=following-sibling::*[1]').innerText(), '仕訳入力・仕訳帳'); // 「帳簿」の先頭
   for (const href of [...links, '#/new', '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);
@@ -238,7 +238,7 @@ test('画面: メニューのすべての項目を開ける', async () => {
 });
 
 test('画面: 管理者の操作と、ほかの利用者への非表示', async () => {
-  await open('#/users', '利用者');
+  await open('#/users', '利用者の管理');
   await page.getByLabel('メールアドレス').fill('a@example.com');
   await button('追加').click();
   await main().getByRole('cell', { name: 'a@example.com' }).waitFor();
@@ -254,7 +254,7 @@ test('画面: 管理者の操作と、ほかの利用者への非表示', async 
   await page.route('**/api/log', async (r) => { const res = await r.fetch(), d = await res.json(); d.user.admin = false; await r.fulfill({ response: res, json: d }); });
   await page.reload();
   await title('見つかりません');
-  assert.equal(await page.locator('#nav a', { hasText: '利用者' }).count(), 0);
+  assert.equal(await page.locator('#nav a', { hasText: '利用者の管理' }).count(), 0);
 });
 
 test('画面: 操作中に例外やコンソールのエラーが出ていない', () => assert.deepEqual(problems, []));

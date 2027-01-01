@@ -8,7 +8,7 @@ async function saveUser(body, message) {
   try { setLedgers((await api('/api/ledgers', body)).ledgers); toast(message); route(); } catch (e) { await alertBox(e.message); }
 }
 pages.users = () => {
-  main.innerHTML = html`<h1>利用者</h1><p>登録した人は、それぞれ自分の帳簿だけを使えます。</p>
+  main.innerHTML = html`<h1>利用者の管理</h1><p>登録した人は、それぞれ自分の帳簿だけを使えます。</p>
     ${!ledgers ? LIST_ERROR : html`<div class="scroll"><table><thead><tr><th>メールアドレス</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>
       ${ledgers.map((l) => html`<tr><td>${l.email}</td>
       <td>${l.admin ? '管理者' : !l.active ? '停止中' : l.count ? '利用中' : '初期設定前'}</td><td>${l.createdAt ? ymd(l.createdAt.slice(0, 10)) : '—'}</td>

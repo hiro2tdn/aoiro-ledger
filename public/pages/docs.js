@@ -59,7 +59,7 @@ function docsForm() {
       ${f.type === 'date'
     ? dateInput(f.key, d[f.key], { id: `doc-${f.key}`, describedby: `hint-${f.key}` })
     : html`<input id="doc-${f.key}" name="${f.key}" maxlength="200" value="${d[f.key]}" aria-describedby="hint-${f.key}">`}</div>`)}</div>
-    <p class="muted small">事業者名は「<a href="#/years">年度と繰越</a>」の名称(${S.settings.businessName})を使います。</p>
+    <p class="muted small">事業者名は「<a href="#/years">年度・繰越・事業者名</a>」の名称(${S.settings.businessName})を使います。</p>
     <p class="actions row"><button class="primary">保存</button><a class="btn" href="#/docs">やめる</a></p></form>`.s;
   onSubmit($('form'), async (f) => {
     if (await commit([{ kind: 'settings', op: 'update', key: 'main', data: { ...S.settings, docs: f } }], '記入内容を保存しました')) location.hash = '#/docs';
