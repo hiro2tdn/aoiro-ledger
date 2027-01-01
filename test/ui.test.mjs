@@ -125,7 +125,7 @@ test('画面: 検索、元帳、CSVの出力と取込', async () => {
   const csv = await savedFile(() => button('CSV出力').click());
   assert.equal(csv.name, `仕訳帳_${year}.csv`);
   assert.equal(csv.text.trim().split('\r\n').length, 5); // 見出しと、2行の仕訳が2件
-  assert.ok(csv.text.indexOf(`${year}-0001`) < csv.text.indexOf(`${year}-0002`)); // CSVは古い順
+  assert.ok(csv.text.indexOf(`${year}-0002`) < csv.text.indexOf(`${year}-0001`)); // CSVも画面と同じ新しい順
   await button('条件を消す').click();
   await main().getByText('1件 / 合計 110,000円').waitFor();
   assert.equal(await slip().getByLabel('摘要').inputValue(), '入力の途中');
