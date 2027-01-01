@@ -153,7 +153,9 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await open('#/years', '年度と繰越');
   await button(`${year + 1}年度を追加して残高を繰越`).click();
   await toast(`${year + 1}年度を追加しました`);
-  await main().getByText('前年期末と一致').waitFor();
+  const added = main().locator('section.panel', { has: page.getByRole('heading', { name: `${year + 1}年` }) });
+  await added.waitFor();
+  assert.doesNotMatch(await added.innerText(), /開始残高/); // 問題がなければ何も出さない
   assert.deepEqual(await main().locator('h2').allInnerTexts(), ['次の年度', `${year + 1}年`, `${year}年`, '事業者名']); // 新しい年度が上
   assert.equal(await page.locator('#year').inputValue(), String(year + 1));
   await page.locator('#year').selectOption(String(year));
@@ -180,6 +182,10 @@ test('画面: 書類と、帳簿データの控え', async () => {
 test('画面: メニューのすべての項目を開ける', async () => {
   const links = await page.locator('#nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
   assert.equal(links.length, 18);
+  // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
+  const group = (name) => page.locator('#nav').getByRole('region', { name, exact: true }).getByRole('link').allInnerTexts();
+  assert.deepEqual(await group('年度で切り替わる項目'), ['ホーム', '仕訳入力', '仕訳帳', '総勘定元帳', '訂正・削除履歴', '残高試算表', '決算書転記', '消費税']);
+  assert.deepEqual(await group('全年度共通の項目'), ['CSV取込', '減価償却資産', '勘定科目', '年度と繰越', 'システム関係書類', '操作説明書', '帳簿データの控え']);
   for (const href of [...links, '#/history', '#/log?all=1', '#/accounts/101']) {
     await page.goto(`${URL_}/${href}`);
     await page.reload();
