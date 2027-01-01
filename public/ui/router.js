@@ -46,7 +46,7 @@ export function route() {
   const items = (nav) => nav.map((n) => (Array.isArray(n)
     ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>`
     : html`<span class="group">${n}</span>`));
-  $('#nav').innerHTML = html`${ready && html`<section class="by-year" aria-labelledby="nav-year">${items(HOME)}<h2 id="nav-year">年度で切り替わる項目</h2>${items(YEAR_NAV)}</section>
+  $('#nav').innerHTML = html`${ready && html`<section class="by-year">${items(HOME)}${items(YEAR_NAV)}</section>
     <section aria-labelledby="nav-common"><h2 id="nav-common">全年度共通の項目</h2>${items(COMMON_NAV)}</section>`}${!ready && html`<section>${items([['', '初期設定']])}</section>`}${ME.admin && html`<section>${items(ADMIN_NAV)}</section>`}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   const found = Object.hasOwn(pages, name) && name !== 'setup' && !denied;
