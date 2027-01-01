@@ -43,8 +43,12 @@ pages.accounts = (code) => {
 };
 
 pages.years = () => {
-  const ys = [...S.years.keys()].sort().map(Number), next = ys.at(-1) + 1, label = { none: '未繰越', stale: '前年期末と不一致' };
-  main.innerHTML = html`<h1>年度と繰越</h1>${ys.map((y) => {
+  const ys = [...S.years.keys()].map(Number).sort((a, b) => b - a), next = ys[0] + 1, label = { none: '未繰越', stale: '前年期末と不一致' };
+  main.innerHTML = html`<h1>年度と繰越</h1>
+  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label>
+    <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label>
+    <button class="primary">${next}年度を追加して残高を繰越</button></div></form>
+  ${ys.map((y) => {
     const v = S.years.get(String(y)), st = C.openingStatus(S, y), o = C.openingEntry(S, y);
     const button = st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>`
       : st === 'stale' ? html`<button class="primary" data-carry="${y}">${y - 1}年の期末残高に合わせて訂正</button>`
@@ -53,9 +57,6 @@ pages.years = () => {
       <label class="f">基準期間(${y - 2}年)の課税売上高<input class="amt" name="baseSales" inputmode="numeric" placeholder="${ys.includes(y - 2) ? '帳簿から集計' : '未入力'}" value="${yen(v.baseSales)}"></label><button>設定を保存</button></div></form>
       ${button && html`<p>開始残高: ${label[st]} ${button}</p>`}</section>`;
   })}
-  <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label>
-    <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label>
-    <button class="primary">${next}年度を追加して残高を繰越</button></div></form>
   <p class="muted small">繰越した後に前年の仕訳を訂正すると、開始残高が「前年期末と不一致」になります。その横に出るボタンで訂正してください。</p>
   <h2>事業者名</h2><form id="biz" class="panel"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
   const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。先に「消費税」画面で決算整理仕訳を登録することをおすすめします。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
