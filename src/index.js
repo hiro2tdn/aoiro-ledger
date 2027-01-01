@@ -83,7 +83,7 @@ async function handle(request, env) {
   const url = new URL(request.url);
   const who = await authenticate(request, env);
   if (!who.ok) return json({ error: who.error }, 403);
-  const route = `${request.method} ${url.pathname}`, adminEmail = env.ALLOWED_EMAIL?.trim().toLowerCase() ?? who.actor;
+  const route = `${request.method} ${url.pathname}`, adminEmail = env.ADMIN_EMAIL?.trim().toLowerCase() ?? who.actor;
 
   if (route === 'GET /api/backup') {
     const now = jstNow(), id = Number(url.searchParams.get('ledger') ?? who.ledger ?? ADMIN_LEDGER);

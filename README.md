@@ -40,7 +40,7 @@ npm run dev        # http://localhost:8787
    ```sh
    npx wrangler secret put TEAM_DOMAIN     # https://<チーム名>.cloudflareaccess.com
    npx wrangler secret put POLICY_AUD      # AccessアプリケーションのAUDタグ
-   npx wrangler secret put ALLOWED_EMAIL   # 管理者のメールアドレス
+   npx wrangler secret put ADMIN_EMAIL     # 管理者のメールアドレス
    ```
 
 5. アプリを開いて初期設定をし、管理者メニューの「バックアップ」画面で「今すぐバックアップ」を実行する

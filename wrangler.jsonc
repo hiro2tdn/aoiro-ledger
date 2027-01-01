@@ -20,5 +20,5 @@
   "kv_namespaces": [{ "binding": "BACKUP", "id": "752078fef01049b2963877a127dc121f" }],
   // 毎日 18:15 UTC = 翌 03:15 JST に自動バックアップ
   "triggers": { "crons": ["15 18 * * *"] }
-  // TEAM_DOMAIN / POLICY_AUD / ALLOWED_EMAIL / BACKUP_CLIENT_ID は `wrangler secret put` で登録する
+  // TEAM_DOMAIN / POLICY_AUD / ADMIN_EMAIL / BACKUP_CLIENT_ID は `wrangler secret put` で登録する
 }
