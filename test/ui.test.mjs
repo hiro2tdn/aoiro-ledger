@@ -238,6 +238,17 @@ test('画面: メニューのすべての項目を開ける', async () => {
     assert.doesNotMatch(await main().innerText(), /undefined|NaN|\[object/, href);
   }
   await open('#/nothing', '見つかりません');
+  // 事業者名と年度は、書面にする画面だけに1か所、画面と印刷で同じように出す
+  for (const [href, count] of [['#/', 0], ['#/import', 0], ['#/journal', 1], ['#/ledger/all', 1], ['#/history', 1], ['#/trial', 1], ['#/kessan', 1], ['#/tax', 1]]) {
+    await page.goto(`${URL_}/${href}`);
+    await page.reload();
+    await main().locator('h1').waitFor();
+    for (const media of ['screen', 'print']) {
+      await page.emulateMedia({ media });
+      assert.equal(await main().getByText(/商店 \/ \d{4}年分$/).filter({ visible: true }).count(), count, `${href} ${media}`);
+    }
+    await page.emulateMedia({ media: null });
+  }
 });
 
 test('画面: 管理者の操作と、ほかの利用者への非表示', async () => {
