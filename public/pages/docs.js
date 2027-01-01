@@ -73,7 +73,7 @@ pages.docs = async (name, q) => {
     main.innerHTML = html`<h1>システム関係書類</h1><p>税務調査で提示を求められる書類です。日付や責任者を入力すると、書類に反映されます。</p>
       ${empty.length ? html`<div class="note warn">未入力の項目: ${empty.join('、')}</div>` : html`<div class="note ok">記入内容はすべて入力済みです。</div>`}
       <p class="row"><a class="btn ${empty.length ? 'primary' : ''}" href="#/docs/edit">記入内容を${empty.length ? '入力' : '変更'}</a><button id="dl" class="${empty.length ? '' : 'primary'}">まとめてダウンロード</button></p>
-      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a>${k === 'backup-restore' && '(アプリの管理者が行う作業の手順)'}</li>`)}</ul>`.s;
+      <ul>${Object.entries(DOCS).map(([k, t]) => html`<li><a href="#/docs/${k}">${t}</a>${k === 'backup-restore' && !ME.admin && '(アプリの管理者が行う作業の手順)'}</li>`)}</ul>`.s;
     onDownload(Object.keys(DOCS), 'システム関係書類');
     return;
   }
