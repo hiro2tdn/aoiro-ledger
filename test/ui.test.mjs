@@ -183,6 +183,8 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await main().getByRole('link', { name: 'パソコン' }).waitFor();
   await open('#/kessan', '決算書');
   assert.match(await main().innerText(), /減価償却費の仕訳\(0円\)が一致していません[\s\S]*パソコン/);
+  await main().locator('.note').getByRole('link', { name: '減価償却資産', exact: true }).click(); // 警告から、対応する画面へ移れる
+  await title('減価償却資産');
 
   await open('#/accounts/new', '科目を追加');
   await page.getByLabel('科目名').fill('研修費');
@@ -199,6 +201,25 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   assert.deepEqual(await main().locator('h2').allInnerTexts(), ['次の年度', `${year + 1}年`, `${year}年`, '事業者名']); // 新しい年度が上
   assert.equal(await page.locator('#year').inputValue(), String(year + 1));
   await page.locator('#year').selectOption(String(year));
+});
+
+test('画面: 「戻る」で一覧の元の位置に戻り、新しく開いた画面は先頭から出る', async () => {
+  const at = (y) => page.waitForFunction((v) => scrollY === v, y);
+  await open('#/accounts', '勘定科目');
+  await page.evaluate(() => scrollTo(0, 600));
+  await page.waitForFunction(() => history.state?.y === 600);
+  await main().locator('a[href="#/accounts/501"]').click();
+  await main().getByRole('heading', { level: 1, name: /^科目の変更/ }).waitFor();
+  await at(0);
+  await page.goBack();
+  await title('勘定科目');
+  await at(600);
+  await page.reload();
+  await title('勘定科目');
+  await at(600);
+  await page.locator('#nav').getByRole('link', { name: '操作ログ' }).click();
+  await title('操作ログ');
+  await at(0);
 });
 
 test('画面: 書類と、データ書き出し・確認', async () => {

@@ -65,7 +65,7 @@ function showJournal(root, q, search, addedId) {
     <p class="muted small">入力した条件すべてに一致する仕訳を表示します。「取引先」は摘要も検索します。</p></form></details>
     <div class="row between"><div>${caption()}<p>${list.length}件 / 合計 ${yen(total)}円${f.deleted && '(取消分を除く)'}<span class="muted small"> 日付の<span class="no-print">新しい順</span><span class="print-only">古い順</span></span></p></div><button id="csv">CSV出力(古い順)</button></div>${journalTable([...list].reverse(), addedId)}`.s;
   // 入力中の仕訳が消えないよう、画面を切り替えずにURLと一覧だけを変える
-  const go = (query) => { history.replaceState(null, '', `#/journal${query && `?${query}`}`); search(new URLSearchParams(query)); };
+  const go = (query) => { history.replaceState(history.state, '', `#/journal${query && `?${query}`}`); search(new URLSearchParams(query)); };
   $('form', root).addEventListener('submit', (ev) => {
     ev.preventDefault();
     const query = filterQuery(ev.target);

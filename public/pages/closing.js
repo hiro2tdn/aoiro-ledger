@@ -2,15 +2,15 @@
 import * as C from '../shared/core.js';
 import { $, $$, dateInput, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
 import { commit, S, setDraft, year } from '../ui/store.js';
-import { caption } from '../ui/parts.js';
+import { caption, linked } from '../ui/parts.js';
 import { notFound, pages } from '../ui/router.js';
 
 pages.kessan = () => {
   const k = C.kessan(S, year), r = (l, n, cls = '') => html`<tr class="${cls}"><td>${l}</td><td class="n">${yen(n)}</td></tr>`, warns = [];
   if (k.assetTotal.end !== k.liabTotal.end) warns.push('貸借対照表の資産合計と負債・資本合計が一致していません。');
-  if (k.deprTotal !== k.deprBooked) warns.push(`減価償却の計算欄の必要経費算入額(${yen(k.deprTotal)}円)と、減価償却費の仕訳(${yen(k.deprBooked)}円)が一致していません。`);
+  if (k.deprTotal !== k.deprBooked) warns.push(`減価償却の計算欄の必要経費算入額(${yen(k.deprTotal)}円)と、減価償却費の仕訳(${yen(k.deprBooked)}円)が一致していません。「減価償却資産」画面の償却額と、「仕訳入力・仕訳帳」画面の仕訳を確認してください。`);
   if (C.taxDraft(S, year)) warns.push('仮受消費税・仮払消費税が精算されていません。「消費税」画面から決算整理仕訳を登録してください。');
-  main.innerHTML = html`<h1>決算書</h1>${caption()}${warnBox(warns)}
+  main.innerHTML = html`<h1>決算書</h1>${caption()}${warnBox(warns.map(linked))}
     <p class="muted small">確定申告書等作成コーナーの入力順に合わせています。丸数字は令和7年分までの一般用様式の目安です。実際の画面の科目名と照合して入力してください。</p>
     <div class="cols"><section><h2>1. 損益計算書</h2><table class="narrow">
     <tbody>${r('① 売上(収入)金額(雑収入を含む)', k.revenue, 'total')}${r('　うち雑収入', k.misc)}${r('③ 仕入金額', k.purchase)}${r('⑦ 差引金額', k.gross, 'total')}
@@ -36,13 +36,13 @@ pages.kessan = () => {
 pages.tax = () => {
   const t = C.taxSummary(S, year), b = C.schemeCheck(S, year), d = C.taxDraft(S, year), sel = t.selected;
   const due = [['消費税額(国税)', t.national], ['控除税額', sel.deduction], ['納付税額(国税)', sel.nationalDue], ['納付税額(地方)', sel.localDue]];
-  main.innerHTML = html`<h1>消費税</h1>${caption()}${warnBox(b.warnings)}
+  main.innerHTML = html`<h1>消費税</h1>${caption()}${warnBox(b.warnings.map(linked))}
     <h2>課税売上高</h2><table class="narrow"><thead><tr><th>区分</th><th class="n">税抜売上</th><th class="n">仮受消費税</th><th class="n">課税標準額(千円未満切捨て)</th></tr></thead><tbody>
     ${[['課税売上10%', t.r10], ['課税売上8%(軽減)', t.r8]].map(([n, r]) => html`<tr><td>${n}</td><td class="n">${yen(r.net)}</td><td class="n">${yen(r.tax)}</td><td class="n">${yen(r.base)}</td></tr>`)}
     <tr class="total"><td>計</td><td class="n">${yen(t.r10.net + t.r8.net)}</td><td class="n">${yen(t.booked)}</td><td class="n">${yen(t.r10.base + t.r8.base)}</td></tr></tbody></table>
     <dl><dt>免税売上(輸出等)</dt><dd>${yen(t.detail.s_export.net)}円</dd><dt>免税期間の売上</dt><dd>${yen(t.detail.exempt_period.net)}円</dd><dt>仮払消費税</dt><dd>${yen(t.purchaseTax)}円</dd>
     <dt>基準期間(${b.base}年)の課税売上高</dt><dd>${b.amount === null ? '未入力' : `${yen(b.amount)}円(${b.manual ? '手入力' : '帳簿から集計'})`}</dd></dl>
-    <h2>納付税額の試算</h2><p>計算方法: ${sel.name}</p><table class="narrow"><thead><tr><th>区分</th><th class="n">金額</th></tr></thead><tbody>
+    <h2>納付税額の試算</h2><p>計算方法: ${sel.name}<span class="muted small no-print"> 計算方法と基準期間の課税売上高は、${linked('「年度・繰越・事業者名」画面')}で変更できます。</span></p><table class="narrow"><thead><tr><th>区分</th><th class="n">金額</th></tr></thead><tbody>
     ${due.map(([n, x]) => html`<tr><td>${n}</td><td class="n">${yen(x)}</td></tr>`)}
     <tr class="total"><td>納付税額 合計</td><td class="n">${yen(sel.total)}</td></tr></tbody></table>
     <p class="muted small">国税・地方税をそれぞれ百円未満切捨てで計算するため、「仮受消費税×割合」より少し小さくなることがあります。貸倒れ、売上返還、中間納付、一般課税には対応していません。確定額は申告書作成コーナーの結果を使ってください。</p>
@@ -58,7 +58,7 @@ pages.assets = (id) => {
   if (id && id !== 'new' && !a) return notFound();
   if (!id) {
     main.innerHTML = html`<div class="row between head"><h1>減価償却資産</h1><a class="btn primary" href="#/assets/new">資産を登録</a></div>
-    <p>決算書に転記する資産と、年ごとの償却額を登録します。償却費の仕訳は自動では作られないので、「仕訳入力」で登録してください。</p>
+    <p>決算書に転記する資産と、年ごとの償却額を登録します。償却費の仕訳は自動では作られないので、${linked('「仕訳入力・仕訳帳」画面')}で登録してください。</p>
     ${S.assets.size ? html`<div class="scroll"><table><thead><tr><th>名称</th><th>取得日</th><th class="n">取得価額</th><th class="n">耐用年数</th><th>入力済みの年</th></tr></thead>
       <tbody>${[...S.assets].map(([k, x]) => html`<tr><td><a href="#/assets/${k}">${x.name}</a></td><td>${ymd(x.acquired)}</td><td class="n">${yen(x.cost)}</td><td class="n">${x.life}年</td>
       <td>${x.years.map((y) => y.year).join('、') || 'なし'}</td></tr>`)}</tbody></table></div>`

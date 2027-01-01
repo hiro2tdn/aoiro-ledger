@@ -3,7 +3,7 @@ import * as C from '../shared/core.js';
 import { TAX_CODES } from '../shared/master.js';
 import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
 import { commit, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
-import { accountOpts, blankLine, flags, journalTable, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
+import { accountOpts, blankLine, flags, journalTable, linked, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
 export function statusBox() {
@@ -18,7 +18,7 @@ pages[''] = () => {
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度・繰越・事業者名」画面で繰越してください。`);
   main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/journal">仕訳を入力</a></div>
     ${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
-    ${warnBox(warns)}
+    ${warnBox(warns.map(linked))}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
     <h2>入力状況</h2>${statusBox()}

@@ -47,13 +47,23 @@ export function route() {
     ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>`
     : html`<span class="group">${n}</span>`));
   $('#nav').innerHTML = html`${ready && html`<section class="by-year" aria-labelledby="nav-year">${items(HOME)}<h2 id="nav-year">年度で切り替わる項目</h2>${items(YEAR_NAV)}</section>
-    <section aria-labelledby="nav-common"><h2 id="nav-common">全年度共通の項目</h2>${items(COMMON_NAV)}</section>`}${ME.admin && html`<section>${items(ADMIN_NAV)}</section>`}`.s;
+    <section aria-labelledby="nav-common"><h2 id="nav-common">全年度共通の項目</h2>${items(COMMON_NAV)}</section>`}${!ready && html`<section>${items([['', '初期設定']])}</section>`}${ME.admin && html`<section>${items(ADMIN_NAV)}</section>`}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   const found = Object.hasOwn(pages, name) && name !== 'setup' && !denied;
   const show = !ready && !admin ? pages.setup : found ? pages[name] : notFound;
-  show(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
+  return show(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }
-window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
+// 長い一覧から仕訳などを開いて「戻る」を押したとき、元の位置に戻す。位置は履歴の項目ごとに残し、新しく開いた画面は先頭から出す
+let saving;
+history.scrollRestoration = 'manual';
+addEventListener('scroll', () => { clearTimeout(saving); saving = setTimeout(() => history.replaceState({ y: scrollY }, ''), 100); }, { passive: true });
+addEventListener('popstate', () => clearTimeout(saving)); // 移った先の項目に、前の画面の位置を書かない
+export function start() {
+  const y = history.state?.y ?? 0, at = location.hash, loading = route();
+  scrollTo(0, y);
+  if (y) loading?.then(() => { if (location.hash === at) scrollTo(0, y); }); // 書類は、読み込んでから高さが決まる
+}
+window.addEventListener('hashchange', () => { start(); main.focus({ preventScroll: true }); });
 $('#year').addEventListener('change', (ev) => {
   setYear(Number(ev.target.value));
   // 元帳のURLに含まれる年度より選択を優先する

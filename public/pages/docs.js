@@ -86,7 +86,7 @@ pages.docs = async (name, q) => {
   main.innerHTML = html`<div class="row between head">${new Safe(title)}
       ${!admin && html`<div class="row"><button id="dl">ダウンロード</button><button id="print">印刷</button></div>`}</div>
     ${!admin && name !== 'operation-manual' && html`<p class="no-print"><a href="#/docs">書類の一覧へ戻る</a></p>`}
-    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')}</div>`}<article class="doc">${new Safe(body)}</article>`.s;
+    ${d.missing.length > 0 && html`<div class="note warn no-print">未入力の項目: ${d.missing.join('、')} <a href="#/docs/edit">記入内容を入力</a></div>`}<article class="doc">${new Safe(body)}</article>`.s;
   if (admin) return;
   onDownload([name], DOCS[name]);
   $('#print').addEventListener('click', () => print());

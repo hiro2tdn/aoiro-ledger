@@ -1,7 +1,7 @@
 // 帳簿の内容を使う、複数の画面に共通の部品
 import * as C from '../shared/core.js';
 import { CATEGORIES, SCHEMES, TAX_CODES } from '../shared/master.js';
-import { html, opts, yen, ymd } from './dom.js';
+import { esc, html, opts, Safe, yen, ymd } from './dom.js';
 import { ME, S, year } from './store.js';
 
 export const taxOpts = (sel) => opts(Object.entries(TAX_CODES).map(([k, t]) => [k, t.name]), sel);
@@ -11,6 +11,9 @@ export const schemeOpts = (sel) => opts(Object.entries(SCHEMES).map(([k, s]) => 
 
 export const accLink = (code, y = year) => html`<a href="#/ledger/${code}/${y}">${C.accountName(S, code)}</a>`;
 export const entryLink = (e) => html`<a href="#/entry/${e.id}">${e.id}</a>`;
+const SCREENS = { '仕訳入力・仕訳帳': 'journal', 消費税: 'tax', 減価償却資産: 'assets', '年度・繰越・事業者名': 'years' };
+/** 案内の文の「○○」画面を、その画面へのリンクにする */
+export const linked = (text) => new Safe(esc(text).replace(/「([^」]+)」画面/g, (m, n) => (Object.hasOwn(SCREENS, n) ? `「<a href="#/${SCREENS[n]}">${n}</a>」画面` : m)));
 export const OPENING_TAG = html`<span class="tag">開始残高</span> `;
 export const flags = (e) => [
   C.isLate(e.createdAt, e.cur.date) && html`<span class="tag late">遅延入力</span> `,
