@@ -1,11 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { ACCOUNTS } from '../public/shared/master.js';
+import * as C from '../public/shared/core.js';
 
 /** 初期設定と同じ操作 */
-export const setupOps = (y, scheme = '3wari') => [
-  { kind: 'settings', op: 'create', data: { businessName: 'テスト商店' } }, { kind: 'year', op: 'create', key: String(y), data: { scheme } },
-  ...ACCOUNTS.map((a) => ({ kind: 'account', op: 'create', key: a.code, data: a })),
-];
+export const setupOps = (y, scheme = '3wari') => C.setupOps(y, scheme, 'テスト商店');
 
 const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
 export const wr = (args) => execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: 'pipe', env });

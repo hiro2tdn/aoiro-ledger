@@ -1,7 +1,7 @@
-import { applyRow, buildState, checkBackup, jstNow, makeBackup, prepareOp } from '../public/shared/core.js';
+import { applyRow, buildState, checkBackup, jstNow, makeBackup, MAX_OPS, prepareOp } from '../public/shared/core.js';
 import { authenticate } from './auth.js';
 import { backupAll, runBackup, readStatus } from './backup.js';
-import { ADMIN_LEDGER, allRows, insertRows, listLedgers, loadLatest, saveLedger } from './ledgers.js';
+import { ADMIN_LEDGER, allRows, insertRows, isDuplicate, listLedgers, loadLatest, saveLedger } from './ledgers.js';
 import files from './static.gen.js'; // scripts/build-static.mjs が生成
 
 const SECURITY = {
@@ -11,16 +11,23 @@ const SECURITY = {
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
 const MAX_BODY = 1_000_000, MAX_IMPORT = 20_000_000;
 
+/** 利用者へ理由を返して終える、想定内のエラー */
+class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
+async function readBody(request, max) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Refused(415, '形式が不正です');
+  const raw = await request.text();
+  if (raw.length > max) throw new Refused(413, 'データが大きすぎます');
+  return raw;
+}
+
 const STALE = '別の画面でデータが更新されています。最新の内容を読み込みました。確認してもう一度実行してください。';
 
 async function commit(request, env, { actor, ledger }) {
-  if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '形式が不正です' }, 415);
-  const raw = await request.text();
-  if (raw.length > MAX_BODY) return json({ error: 'データが大きすぎます' }, 413);
+  const raw = await readBody(request, MAX_BODY);
   let body;
   try { body = JSON.parse(raw); } catch { return json({ error: 'JSONが不正です' }, 400); }
   const ops = body?.ops;
-  if (!Array.isArray(ops) || !ops.length || ops.length > 200) return json({ error: '操作がありません' }, 400);
+  if (!Array.isArray(ops) || !ops.length || ops.length > MAX_OPS) return json({ error: '操作がありません' }, 400);
 
   const years = new Set();
   for (const o of ops) if (o?.kind === 'entry') {
@@ -42,7 +49,7 @@ async function commit(request, env, { actor, ledger }) {
     // 1文で挿入するため全件成功か全件失敗のどちらかになる。seq は主キーなので同時書込みは必ず一方が失敗する。
     await insertRows(env.DB, ledger, out).run();
   } catch (e) {
-    if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: STALE, stale: true }, 409);
+    if (isDuplicate(e)) return json({ error: STALE, stale: true }, 409);
     throw e;
   }
   return json({ rows: out });
@@ -50,9 +57,7 @@ async function commit(request, env, { actor, ledger }) {
 
 /** 書き出したファイルを、登録日時や履歴を保ったまま空の帳簿に取り込む。 */
 async function importLog(request, env, { ledger }) {
-  if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '形式が不正です' }, 415);
-  const raw = await request.text();
-  if (raw.length > MAX_IMPORT) return json({ error: 'データが大きすぎます' }, 413);
+  const raw = await readBody(request, MAX_IMPORT);
   let rows;
   try {
     const b = JSON.parse(raw);
@@ -71,7 +76,7 @@ async function importLog(request, env, { ledger }) {
   }
   try { await env.DB.batch(chunks.map((c) => insertRows(env.DB, ledger, c))); } catch (e) {
     // seq は1から始まるため、1件でも登録があれば必ず重複して全体が失敗する
-    if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return json({ error: '帳簿にデータがあるため取り込めません。取り込めるのは空の帳簿だけです。' }, 409);
+    if (isDuplicate(e)) return json({ error: '帳簿にデータがあるため取り込めません。取り込めるのは空の帳簿だけです。' }, 409);
     throw e;
   }
   return json({ count: rows.length });
@@ -132,8 +137,11 @@ export default {
   async fetch(request, env) {
     let res;
     try { res = await handle(request, env); } catch (e) {
-      console.error(JSON.stringify({ message: 'request failed', path: new URL(request.url).pathname, error: String(e?.message ?? e) }));
-      res = json({ error: 'サーバーでエラーが発生しました。登録できたか画面を再読込して確認してください。' }, 500);
+      if (e instanceof Refused) res = json({ error: e.message }, e.status);
+      else {
+        console.error(JSON.stringify({ message: 'request failed', path: new URL(request.url).pathname, error: String(e?.message ?? e) }));
+        res = json({ error: 'サーバーでエラーが発生しました。登録できたか画面を再読込して確認してください。' }, 500);
+      }
     }
     const headers = new Headers(res.headers);
     for (const [k, v] of Object.entries(SECURITY)) headers.set(k, v);
