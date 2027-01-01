@@ -22,23 +22,25 @@ npm run dev        # http://localhost:8787
 
 ## 公開する
 
-1. データベースとバックアップ先を作る。表示されたIDを `wrangler.jsonc` の `database_id` と `kv_namespaces` の `id` に書く
+1. データベースとバックアップ先を作る
 
    ```sh
+   npm install
    npx wrangler login
    npx wrangler d1 create aoiro-ledger
    npx wrangler kv namespace create aoiro-ledger-backup
-   npm run migrate:remote
    ```
 
-2. `npm run deploy` で公開する。この時点では認証が未設定なので、すべてのアクセスが拒否される
+   `wrangler.jsonc` の `database_id` と `kv_namespaces` の `id` には、このリポジトリの作者の環境のIDが入っている。表示された自分のIDに書き換えてコミットする(秘密情報ではない)
+
+2. IDを書き換えてから、`npm run migrate:remote` でテーブルを作り、`npm run deploy` で公開する。この時点では認証が未設定なので、すべてのアクセスが拒否される
 3. Cloudflareの管理画面で Zero Trust(Freeプラン)を有効にする。無料でも支払い方法の登録が必要。次に Workers & Pages → `aoiro-ledger` → 「Domains」タブで、workers.dev のアドレスに Cloudflare Access を有効にし、許可するメールアドレスを自分だけにする。続けて、パスキーでログインできるようにする
    - Zero Trust → Integrations → Identity providers → 「Add an identity provider」で「Passkeys」を追加する
    - Access controls → Applications → 帳簿のアプリケーションの「Login methods」で「Passkeys」を許可する。ログイン方法はパスキーだけでもよい。その場合、パスキーの登録時の本人確認には、メールで届くコードを使う
 4. 表示された値と自分のメールアドレスを登録する
 
    ```sh
-   npx wrangler secret put TEAM_DOMAIN     # https://<チーム名>.cloudflareaccess.com
+   npx wrangler secret put TEAM_DOMAIN     # https://<チーム名>.cloudflareaccess.com(末尾に / を付けない)
    npx wrangler secret put POLICY_AUD      # AccessアプリケーションのAUDタグ
    npx wrangler secret put ADMIN_EMAIL     # 管理者のメールアドレス
    ```
