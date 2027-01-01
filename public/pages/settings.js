@@ -3,7 +3,7 @@ import * as C from '../shared/core.js';
 import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, TAX_CODES, defaultScheme } from '../shared/master.js';
 import { $, $$, alertBox, dialog, html, main, onSubmit, opts, parseAmount, Safe, yen } from '../ui/dom.js';
 import { commit, load, S, setDraft, setYear } from '../ui/store.js';
-import { accLink, blankLine, entryLink, schemeOpts, taxOpts } from '../ui/parts.js';
+import { accLink, blankLine, schemeOpts, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
 pages.accounts = (code) => {
@@ -43,7 +43,7 @@ pages.accounts = (code) => {
 };
 
 pages.years = () => {
-  const ys = [...S.years.keys()].sort().map(Number), next = ys.at(-1) + 1, label = { na: '前年の帳簿なし', none: '未繰越', ok: '前年期末と一致', stale: '前年期末と不一致' };
+  const ys = [...S.years.keys()].sort().map(Number), next = ys.at(-1) + 1, label = { none: '未繰越', stale: '前年期末と不一致' };
   main.innerHTML = html`<h1>年度と繰越</h1>${ys.map((y) => {
     const v = S.years.get(String(y)), st = C.openingStatus(S, y), o = C.openingEntry(S, y);
     const button = st === 'none' ? html`<button class="primary" data-carry="${y}">${y - 1}年から繰越</button>`
@@ -51,7 +51,7 @@ pages.years = () => {
         : st === 'na' && !o && html`<button data-open="${y}">開始残高を入力</button>`;
     return html`<section class="panel"><h2>${y}年</h2><form data-year="${y}"><div class="row"><label class="f">消費税の計算方法<select name="scheme">${schemeOpts(v.scheme)}</select></label>
       <label class="f">基準期間(${y - 2}年)の課税売上高<input class="amt" name="baseSales" inputmode="numeric" placeholder="${ys.includes(y - 2) ? '帳簿から集計' : '未入力'}" value="${yen(v.baseSales)}"></label><button>設定を保存</button></div></form>
-      <p>開始残高: ${o ? html`${entryLink(o)} ` : ''}${label[st]} ${button}</p></section>`;
+      ${button && html`<p>開始残高: ${label[st]} ${button}</p>`}</section>`;
   })}
   <h2>次の年度</h2><form id="add" class="panel"><div class="row"><label class="f">年度<input class="short" name="year" value="${next}" readonly></label>
     <label class="f">消費税の計算方法<select name="scheme">${schemeOpts(defaultScheme(next))}</select></label>
