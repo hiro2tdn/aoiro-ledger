@@ -24,6 +24,7 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #top .badge { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 1.6; white-space: nowrap; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
 .who { margin: 0 14px 16px 10px; font-size: 13px; line-height: 1.5; }
 .who span { display: block; color: #fff; overflow-wrap: anywhere; }
+.who a { display: inline-block; padding: 4px 0; color: #fff; }
 #top.admin .year { display: none; } /* 管理者用の画面は年度によらない */
 
 /* 紙面 */
