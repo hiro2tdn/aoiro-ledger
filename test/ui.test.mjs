@@ -154,6 +154,7 @@ test('画面: 決算整理、資産、科目、年度の追加', async () => {
   await button(`${year + 1}年度を追加して残高を繰越`).click();
   await toast(`${year + 1}年度を追加しました`);
   await main().getByText('前年期末と一致').waitFor();
+  assert.deepEqual(await main().locator('h2').allInnerTexts(), ['次の年度', `${year + 1}年`, `${year}年`, '事業者名']); // 新しい年度が上
   assert.equal(await page.locator('#year').inputValue(), String(year + 1));
   await page.locator('#year').selectOption(String(year));
 });
