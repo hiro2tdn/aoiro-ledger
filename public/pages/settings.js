@@ -2,7 +2,7 @@
 import * as C from '../shared/core.js';
 import { ACCOUNTS, CATEGORIES, KESSAN_BY_CATEGORY, TAX_CODES, defaultScheme } from '../shared/master.js';
 import { $, $$, alertBox, dialog, html, main, onSubmit, opts, parseAmount, Safe, yen } from '../ui/dom.js';
-import { commit, load, S, setDraft, setYear } from '../ui/store.js';
+import { commit, keepInput, load, openingInput, S, setDraft, setYear } from '../ui/store.js';
 import { accLink, blankLine, schemeOpts, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
@@ -59,7 +59,7 @@ pages.years = () => {
   })}
   <p class="muted small">繰越した後に前年の仕訳を訂正すると、開始残高が「前年期末と不一致」になります。その横に出るボタンで訂正してください。</p>
   <h2>事業者名</h2><form id="biz" class="panel"><div class="row"><label class="f">事業者名(屋号・氏名)<input name="businessName" required maxlength="60" value="${S.settings.businessName}"></label><button>保存</button></div></form>`.s;
-  const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。先に「消費税」画面で決算整理仕訳を登録することをおすすめします。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
+  const unsettled = async (y) => !C.taxDraft(S, y) || await dialog(html`<p>${y}年の仮受・仮払消費税が精算されていません。先に「会計年度」で${y}年度を選び、「消費税」画面で決算整理仕訳を登録することをおすすめします。このまま繰越しますか。</p>`, { ok: 'このまま繰越' });
   $$('[data-year]').forEach((f) => onSubmit(f, async (d) => {
     if (await commit([{ kind: 'year', op: 'update', key: f.dataset.year, data: { scheme: d.scheme, baseSales: parseAmount(d.baseSales) } }], '設定を保存しました')) route();
   }));
@@ -72,7 +72,9 @@ pages.years = () => {
   $$('[data-open]').forEach((b) => b.addEventListener('click', () => {
     const y = Number(b.dataset.open);
     setYear(y);
-    setDraft({ year: y, date: `${y}-01-01`, source: 'opening', description: '開始残高', partner: '', lines: [{ ...blankLine('D'), account: '104' }, { ...blankLine('C'), account: '301' }] });
+    const kept = openingInput(y); // 途中まで入力していれば、続きを出す
+    if (kept) keepInput(kept);
+    else setDraft({ year: y, date: `${y}-01-01`, source: 'opening', description: '開始残高', partner: '', lines: [{ ...blankLine('D'), account: '104' }, { ...blankLine('C'), account: '301' }] });
     location.hash = '#/journal';
   }));
   onSubmit($('#add'), async (d) => {

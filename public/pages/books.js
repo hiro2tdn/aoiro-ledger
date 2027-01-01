@@ -1,7 +1,7 @@
 // 帳簿: 仕訳帳、総勘定元帳、残高試算表、訂正・取消の履歴、操作ログ
 import * as C from '../shared/core.js';
 import { $, $$, alertBox, dateInput, download, dt, html, main, nz, parseAmount, Safe, yen, ymd } from '../ui/dom.js';
-import { draft, rows, S, setDraft, setYear, year } from '../ui/store.js';
+import { lastInput, rows, S, setYear, year } from '../ui/store.js';
 import { accLink, accountOpts, caption, entryLink, flags, journalTable, memo } from '../ui/parts.js';
 import { pages } from '../ui/router.js';
 import { blankEntry, entryForm, statusBox } from './entry.js';
@@ -25,23 +25,23 @@ function filterQuery(form) {
 
 /** 仕訳の入力欄と仕訳帳を1つの画面に並べる。検索や登録をしても、もう一方は消さない */
 pages.journal = (_, q) => {
-  const src = draft ?? blankEntry(), opening = src.source === 'opening';
-  setDraft(null);
-  // 条件つきで開いたとき(ホームの遅延入力の件数など)は、仕訳帳を見るのが目的なので入力欄を閉じておく
+  // 条件つきで開いたとき(ホームの遅延入力の件数など)は、仕訳帳を見るのが目的なので、入力の途中でなければ入力欄を閉じておく
   main.innerHTML = html`<h1><span class="no-print">仕訳入力・</span>仕訳帳</h1>
-    <details id="entry" class="fold no-print" ${new Safe([...q.values()].some(Boolean) ? '' : 'open')}><summary>${opening ? '開始残高の登録' : '仕訳入力'}</summary>${!opening && html`<div id="status"></div>`}<div id="slip"></div></details>
+    <details id="entry" class="fold no-print" ${new Safe([...q.values()].some(Boolean) && !lastInput() ? '' : 'open')}><summary></summary><div id="status"></div><div id="slip"></div></details>
     <div id="book"></div>`.s;
-  const input = (entry) => {
-    if ($('#status')) $('#status').innerHTML = statusBox().s;
-    entryForm($('#slip'), entry, (id) => {
+  const input = () => {
+    const x = lastInput() ?? { year, entry: blankEntry() }, opening = x.entry.source === 'opening';
+    $('#entry summary').textContent = opening ? '開始残高の登録' : '仕訳入力';
+    $('#status').innerHTML = opening ? '' : statusBox().s;
+    entryForm($('#slip'), x, (id) => {
       if (opening) { location.hash = `#/entry/${id}`; return; }
-      input(blankEntry());
+      input();
       book(q, id);
       main.focus({ preventScroll: true });
-    });
+    }, input);
   };
   const book = (query, addedId) => { q = query; showJournal($('#book'), q, book, addedId); };
-  input(src);
+  input();
   book(q);
 };
 pages.new = pages.journal; // 以前の「仕訳入力」画面のURL
@@ -65,7 +65,7 @@ function showJournal(root, q, search, addedId) {
     <p class="muted small">入力した条件すべてに一致する仕訳を表示します。「取引先」は摘要も検索します。</p></form></details>
     <div class="row between"><div>${caption()}<p>${list.length}件 / 合計 ${yen(total)}円${f.deleted && '(取消分を除く)'}<span class="muted small"> 日付の<span class="no-print">新しい順</span><span class="print-only">古い順</span></span></p></div><button id="csv">CSV出力(古い順)</button></div>${journalTable([...list].reverse(), addedId)}`.s;
   // 入力中の仕訳が消えないよう、画面を切り替えずにURLと一覧だけを変える
-  const go = (query) => { history.replaceState(null, '', `#/journal${query && `?${query}`}`); search(new URLSearchParams(query)); };
+  const go = (query) => { history.replaceState(history.state, '', `#/journal${query && `?${query}`}`); search(new URLSearchParams(query)); };
   $('form', root).addEventListener('submit', (ev) => {
     ev.preventDefault();
     const query = filterQuery(ev.target);

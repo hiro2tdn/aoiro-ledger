@@ -2,8 +2,8 @@
 import * as C from '../shared/core.js';
 import { TAX_CODES } from '../shared/master.js';
 import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
-import { commit, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
-import { accountOpts, blankLine, flags, journalTable, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
+import { commit, dropInput, editInput, keepInput, lastInput, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
+import { accountOpts, blankLine, flags, journalTable, linked, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
 export function statusBox() {
@@ -18,7 +18,7 @@ pages[''] = () => {
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度・繰越・事業者名」画面で繰越してください。`);
   main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/journal">仕訳を入力</a></div>
     ${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
-    ${warnBox(warns)}
+    ${warnBox(warns.map(linked))}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
       <dl><dt>収入</dt><dd>${yen(k.revenue)}円</dd><dt>仕入・経費</dt><dd>${yen(k.purchase + k.expenseTotal)}円</dd></dl></section>
     <h2>入力状況</h2>${statusBox()}
@@ -30,14 +30,16 @@ pages.edit = (id) => {
   const e = S.entries.get(id);
   if (!e || e.deleted) return notFound();
   main.innerHTML = html`<h1>仕訳の訂正 ${e.id}</h1><div id="entry"></div>`.s;
-  entryForm($('#entry'), e.cur, (key) => { location.hash = `#/entry/${key}`; }, e);
+  const input = () => entryForm($('#entry'), editInput(e) ?? { edit: { id: e.id, rev: e.rev }, entry: e.cur }, (key) => { location.hash = `#/entry/${key}`; }, input, e);
+  input();
 };
 export const blankEntry = () => ({ date: today().startsWith(String(year)) ? today() : `${year}-12-31`, source: null, description: '', partner: '', lines: [blankLine('D'), blankLine('C')] });
-/** 仕訳の入力欄を root の中に表示する。src は最初の内容、done は登録した仕訳番号を受け取る関数、editing は訂正する仕訳 */
-export function entryForm(root, src, done, editing = null) {
+/** 仕訳の入力欄を root の中に表示する。kept は入力の内容(store.js の inputs)、done は登録した仕訳番号を受け取る関数、reset は入力を消した後に表示し直す関数、editing は訂正する仕訳 */
+export function entryForm(root, kept, done, reset, editing = null) {
+  const src = kept.entry, resumed = !kept.auto && (kept === lastInput() || (editing && kept === editInput(editing)));
   const y = editing ? editing.cur.year : year, opening = src.source === 'opening';
   let lines = structuredClone(src.lines);
-  root.innerHTML = html`<form autocomplete="off"><div class="row">
+  root.innerHTML = html`<form autocomplete="off">${resumed && html`<div class="note row between"><span>登録していない入力の続きです。</span><button type="button" id="discard">入力を消す</button></div>`}<div class="row">
     <label class="f">取引日${dateInput('date', src.date, { min: `${y}-01-01`, max: `${y}-12-31`, required: true, readonly: opening })}</label>
     <label class="f grow">摘要<input name="description" class="wide" maxlength="200" value="${src.description}"></label>
     <label class="f grow">取引先<input name="partner" list="partners" maxlength="100" value="${src.partner}"></label>
@@ -46,10 +48,19 @@ export function entryForm(root, src, done, editing = null) {
   <section data-side="C"><h2>貸方</h2><div class="lines"></div><div class="sum"><span>貸方合計</span><span class="t"></span></div><p><button type="button" data-add="C">行を追加</button></p></section></div>
   ${!opening && html`<div class="row taxrow" hidden><span>消費税の行がありません。金額は</span><button type="button" data-tax="in">税込で入力した</button><button type="button" data-tax="ex">税抜で入力した</button></div>`}
   <div id="diff" class="note" aria-live="polite"></div></div>
-  ${editing && html`<label class="f reason">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200"></label>`}
-  <p class="actions row"><button class="primary" name="go">${editing ? '訂正を登録' : '登録'}</button>${editing && html`<a class="btn" href="#/entry/${editing.id}">やめる</a>`}</p></form>`.s;
+  ${editing && html`<label class="f reason">訂正の理由(必須)<input name="reason" class="wide" required maxlength="200" value="${kept.reason}"></label>`}
+  <p class="actions row"><button class="primary" name="go">${editing ? '訂正を登録' : '登録'}</button>${editing && html`<a class="btn" id="cancel" href="#/entry/${editing.id}">やめる</a>`}</p></form>`.s;
   const form = $('form', root), taxrow = $('.taxrow', form);
 
+  /** ほかの画面へ移っても消えないよう、変わるたびに残す */
+  const keep = () => {
+    kept.entry = { ...src, date: form.date.value || src.date, description: form.description.value, partner: form.partner.value, lines: lines.map((l) => ({ ...l, amount: l.amount || null })) };
+    kept.reason = form.reason?.value;
+    kept.auto = false;
+    keepInput(kept);
+  };
+  $('#discard', form)?.addEventListener('click', () => { dropInput(kept); reset(); });
+  $('#cancel', form)?.addEventListener('click', () => dropInput(kept));
   const totals = () => {
     const t = { D: 0, C: 0 };
     for (const l of lines) t[l.side] += l.amount || 0;
@@ -69,7 +80,7 @@ export function entryForm(root, src, done, editing = null) {
   };
   form.addEventListener('input', (ev) => {
     const row = ev.target.closest('.line'), k = ev.target.dataset.k;
-    if (!row) return;
+    if (!row) return keep();
     const l = lines[row.dataset.i];
     if (k === 'amount') {
       // 借方・貸方が1行ずつの単純仕訳では、反対側の金額も合わせる
@@ -86,6 +97,7 @@ export function entryForm(root, src, done, editing = null) {
       }
       totals();
     }
+    keep();
   });
   form.addEventListener('focusout', (ev) => { if (ev.target.dataset.k === 'amount') { const n = parseAmount(ev.target.value); if (n) ev.target.value = yen(n); } });
   form.addEventListener('click', (ev) => {
@@ -95,6 +107,7 @@ export function entryForm(root, src, done, editing = null) {
     else if (b?.dataset.tax) lines = C.addTaxLines(S, lines, b.dataset.tax === 'in');
     else return;
     draw();
+    keep();
   });
   onSubmit(form, async (f) => {
     const data = { year: y, date: f.date, source: src.source, description: f.description, partner: f.partner, lines };
@@ -104,7 +117,7 @@ export function entryForm(root, src, done, editing = null) {
     const w = C.entryWarnings(S, data, today(), editing?.id);
     if (w.length && !await dialog(html`<h3>登録前の確認</h3>${warnBox(w)}`, { ok: 'このまま登録', cancel: true })) return;
     const r = await commit([op], editing ? '訂正を登録しました' : '登録しました');
-    if (r) done(r[0].key);
+    if (r) { dropInput(kept); done(r[0].key); }
   });
   draw();
 }

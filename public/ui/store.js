@@ -4,11 +4,30 @@ import { $, alertBox, toast } from './dom.js';
 
 export let ME = null, ledgers = null; // 利用者の情報と、管理者だけが読む全帳簿のバックアップの状況
 export let mismatch = null;
-export let rows = [], S = C.emptyState(), backup = null, year = null, draft = null;
+export let rows = [], S = C.emptyState(), backup = null, year = null;
 // 書き換えるのはこのファイルだけ。ほかのファイルからは、次の関数を通す
-export const setDraft = (d) => { draft = d; };
 export const setLedgers = (l) => { ledgers = l; };
 export function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
+/**
+ * 登録していない仕訳の入力。ほかの画面へ移っても残し、登録するか「入力を消す」まで持つ(再読込では消える)。
+ * {entry, reason, year: 新しい仕訳を入力した年度, edit: 訂正する仕訳の {id, rev}, auto: アプリが用意したまま手を加えていないか}
+ */
+let inputs = [];
+export const dropInput = (x) => { inputs = inputs.filter((i) => i !== x); };
+/** 入力を最後に置く。内容がなければ残さない */
+export function keepInput(x) {
+  const e = x.entry, blank = !x.edit && !e.description && !e.partner && e.lines.every((l) => !l.account && !l.amount);
+  dropInput(x);
+  if (!blank) inputs.push(x);
+}
+const dropAuto = () => { inputs = inputs.filter((i) => !i.auto); };
+/** 複写や決算整理など、用意した内容を仕訳入力の画面に出す */
+export function setDraft(entry) { dropAuto(); keepInput({ year, entry, auto: true }); }
+/** 選択中の年度の、最後の入力。開始残高は、登録済みなら出さない */
+export const lastInput = () => inputs.findLast((i) => i.year === year && !(i.entry.source === 'opening' && C.openingEntry(S, year)));
+export const openingInput = (y) => inputs.find((i) => i.year === y && i.entry.source === 'opening');
+/** 仕訳 e の訂正の入力。その後に別の訂正が登録されていれば使わない */
+export const editInput = (e) => inputs.find((i) => i.edit?.id === e.id && i.edit.rev === e.rev);
 export const today = () => C.jstNow().slice(0, 10);
 
 export async function api(path, body) {
@@ -52,6 +71,7 @@ export async function commit(ops, message) {
   try {
     const r = await api('/api/commit', { baseSeq: S.seq, ops });
     for (const x of r.rows) { rows.push(x); C.applyRow(S, x); }
+    if (ops.some((o) => o.kind === 'entry')) dropAuto(); // 帳簿が変わると、用意した金額が合わなくなることがある
     await saveMark();
     toast(message);
     return r.rows;
