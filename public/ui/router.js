@@ -13,7 +13,7 @@ const YEAR_NAV = [
 // どの会計年度を選んでいても同じ内容の項目
 const COMMON_NAV = [
   '資産・設定', ['assets', '減価償却資産'], ['accounts', '勘定科目'], ['years', '年度・繰越・事業者名'],
-  '書類・データ', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', 'データ書き出し・確認'],
+  '書類・データ', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', 'データ書き出し・確認'], ['log', '操作ログ'],
 ];
 // 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
 const ADMIN_NAV = ['管理者メニュー', ['users', '利用者の管理'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', '復元手順']];
@@ -31,7 +31,7 @@ export function route() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, ...rest] = path.split('/');
   const ready = S.years.size > 0;
   // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
-  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { new: 'journal', entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
+  const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { new: 'journal', entry: 'journal', edit: 'journal' }[name] ?? name;
   const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
   // 管理者が対応する異常は、ほかの画面には内容を出さず、印だけを付ける
   const attention = ready && needsAdmin();

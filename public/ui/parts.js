@@ -1,7 +1,7 @@
 // 帳簿の内容を使う、複数の画面に共通の部品
 import * as C from '../shared/core.js';
 import { CATEGORIES, SCHEMES, TAX_CODES } from '../shared/master.js';
-import { dt, html, opts, yen, ymd } from './dom.js';
+import { html, opts, yen, ymd } from './dom.js';
 import { ME, S, year } from './store.js';
 
 export const taxOpts = (sel) => opts(Object.entries(TAX_CODES).map(([k, t]) => [k, t.name]), sel);
@@ -17,7 +17,8 @@ export const flags = (e) => [
   e.deleted ? html`<span class="tag void-tag">取消</span> ` : e.rev > 1 && html`<span class="tag">訂正あり</span> `,
   e.cur.source === 'opening' && OPENING_TAG,
 ];
-export const caption = (extra = '') => html`<p class="muted small">${S.settings.businessName} / ${year}年分<span class="print-only"> / 出力 ${dt(C.jstNow())}</span>${extra}</p>`;
+/** だれの何年分か。書面にして提出・保管する帳簿と決算の画面だけに、画面と印刷で同じように出す */
+export const caption = () => html`<p class="muted small">${S.settings.businessName} / ${year}年分</p>`;
 /** 摘要と取引先 */
 export const memo = (d) => html`${d.description}${d.partner && html` <span class="muted">/ ${d.partner}</span>`}`;
 /** 借方と貸方を左右に並べた仕訳の表。items は {data, no, account: 科目コードから科目名の表示を作る関数, tags, deleted, added: 登録した直後か}、noFirst は番号を日付より前に置くか */

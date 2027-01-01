@@ -3,7 +3,7 @@ import * as C from '../shared/core.js';
 import { TAX_CODES } from '../shared/master.js';
 import { $, alertBox, dateInput, dialog, download, dt, html, main, onSubmit, parseAmount, warnBox, yen, ymd } from '../ui/dom.js';
 import { commit, ME, mismatch, rows, S, setDraft, today, year } from '../ui/store.js';
-import { accountOpts, blankLine, caption, flags, journalTable, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
+import { accountOpts, blankLine, flags, journalTable, OPENING_TAG, sidesTable, taxOpts } from '../ui/parts.js';
 import { notFound, pages, route } from '../ui/router.js';
 
 export function statusBox() {
@@ -16,7 +16,7 @@ pages[''] = () => {
   const st = C.inputStatus(S, today()), open = C.openingStatus(S, year), k = C.kessan(S, year), warns = [...C.schemeCheck(S, year).warnings];
   if (open === 'stale') warns.unshift(`${year}年の開始残高が${year - 1}年の期末残高と一致していません。「年度・繰越・事業者名」画面で開始残高を訂正してください。`);
   if (open === 'none') warns.unshift(`${year - 1}年からの残高繰越がまだです。「年度・繰越・事業者名」画面で繰越してください。`);
-  main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/journal">仕訳を入力</a></div>${caption()}
+  main.innerHTML = html`<div class="row between head"><h1>ホーム</h1><a class="btn primary" href="#/journal">仕訳を入力</a></div>
     ${mismatch && !ME.admin && html`<div class="note bad">帳簿の記録が、以前の控えと一致しません。入力を続けずに、アプリの管理者へ連絡してください。</div>`}
     ${warnBox(warns)}
     <section class="overview"><div><h2>控除前の所得</h2><p class="hero">${yen(k.income)}<small>円</small></p></div>
@@ -110,7 +110,7 @@ export function entryForm(root, src, done, editing = null) {
 }
 
 pages.import = () => {
-  main.innerHTML = html`<h1>仕訳の一括入力</h1>${caption()}
+  main.innerHTML = html`<h1>仕訳の一括入力</h1>
     <p>見本の書式で作ったCSVファイルから、新しい仕訳をまとめて登録します。このアプリの「CSV出力」で保存したファイルは使えません。</p>
     <p>登録できるのは、選択中の${year}年度の仕訳だけです。ほかの年度の仕訳は、「会計年度」を選び直してから登録してください。</p>
     <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に登録できるのは${C.MAX_OPS}件までです。</p>

@@ -221,11 +221,11 @@ test('画面: 書類と、データ書き出し・確認', async () => {
 
 test('画面: メニューのすべての項目を開ける', async () => {
   const links = await page.locator('#nav a').evaluateAll((xs) => xs.map((x) => x.getAttribute('href')));
-  assert.equal(links.length, 17);
+  assert.equal(links.length, 18);
   // 会計年度の選択で変わる項目と、変わらない項目を分けて出す
   const group = (section) => section.getByRole('link').allInnerTexts();
   assert.deepEqual(await group(page.locator('#nav .by-year')), ['ホーム', '仕訳入力・仕訳帳', '仕訳の一括入力', '総勘定元帳', '訂正・取消の履歴', '残高試算表', '決算書', '消費税']);
-  assert.deepEqual(await group(page.locator('#nav').getByRole('region', { name: '全年度共通の項目', exact: true })), ['減価償却資産', '勘定科目', '年度・繰越・事業者名', 'システム関係書類', '操作説明書', 'データ書き出し・確認']);
+  assert.deepEqual(await group(page.locator('#nav').getByRole('region', { name: '全年度共通の項目', exact: true })), ['減価償却資産', '勘定科目', '年度・繰越・事業者名', 'システム関係書類', '操作説明書', 'データ書き出し・確認', '操作ログ']);
   // ホームのほかは、どの項目も小見出しの下にある
   assert.deepEqual(await page.locator('#nav h2 + a').allInnerTexts(), []);
   // 年度で切り替わる項目は、濃い面にまとめてあるので見出しを出さない
@@ -239,6 +239,17 @@ test('画面: メニューのすべての項目を開ける', async () => {
     assert.doesNotMatch(await main().innerText(), /undefined|NaN|\[object/, href);
   }
   await open('#/nothing', '見つかりません');
+  // 事業者名と年度は、書面にする画面だけに1か所、画面と印刷で同じように出す
+  for (const [href, count] of [['#/', 0], ['#/import', 0], ['#/journal', 1], ['#/ledger/all', 1], ['#/history', 1], ['#/trial', 1], ['#/kessan', 1], ['#/tax', 1]]) {
+    await page.goto(`${URL_}/${href}`);
+    await page.reload();
+    await main().locator('h1').waitFor();
+    for (const media of ['screen', 'print']) {
+      await page.emulateMedia({ media });
+      assert.equal(await main().getByText(/商店 \/ \d{4}年分$/).filter({ visible: true }).count(), count, `${href} ${media}`);
+    }
+    await page.emulateMedia({ media: null });
+  }
 });
 
 test('画面: 管理者の操作と、ほかの利用者への非表示', async () => {
