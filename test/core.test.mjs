@@ -102,7 +102,12 @@ test('消費税: 端数処理と特例の要件', () => {
   const t = C.taxSummary(b.s, 2027);
   assert.equal(t.r10.base, 1501000);
   assert.equal(t.national, 117078); // 1,501,000 × 7.8%
-  assert.deepEqual(t.schemes.map((s) => [s.nationalDue, s.localDue]), [[23400, 6600], [35100, 9900], [58500, 16500]]);
+  const due = ['2wari', '3wari', 'kani50'].map((scheme) => {
+    b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme, baseSales: null } });
+    const { nationalDue, localDue } = C.taxSummary(b.s, 2027).selected;
+    return [nationalDue, localDue];
+  });
+  assert.deepEqual(due, [[23400, 6600], [35100, 9900], [58500, 16500]]);
   assert.match(C.schemeCheck(b.s, 2027).warnings.join(), /未入力/);
   b.do({ kind: 'year', key: '2027', op: 'update', data: { scheme: '3wari', baseSales: 10_000_000 } });
   assert.deepEqual(C.schemeCheck(b.s, 2027).warnings, []);
@@ -312,6 +317,6 @@ test('簡易課税: 事業の種類ごとのみなし仕入率で計算する', 
     const b = new Book(2026, scheme);
     b.add('2026-02-01', [['D', '104', 1_100_000], ['C', '401', 1_000_000, 's10'], ['C', '211', 100_000, 's10']]);
     const t = C.taxSummary(b.s, 2026);
-    assert.deepEqual([t.selected.nationalDue, t.schemes.at(-1).key], [due, scheme]);
+    assert.deepEqual([t.selected.nationalDue, t.selected.key], [due, scheme]);
   }
 });
