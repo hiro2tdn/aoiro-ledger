@@ -1,7 +1,7 @@
 import { jstNow, LOG_COLS } from '../public/shared/core.js';
 
 const COLS = LOG_COLS.join(', ');
-/** 管理者(ALLOWED_EMAIL)の帳簿 */
+/** 管理者(ADMIN_EMAIL)の帳簿 */
 export const ADMIN_LEDGER = 1;
 
 // log を読み書きするのはこのファイルだけ。必ず帳簿番号 id で絞り、ほかの帳簿の行を混ぜない

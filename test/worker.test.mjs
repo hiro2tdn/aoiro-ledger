@@ -28,7 +28,7 @@ before(async () => {
   await new Promise((r) => jwks.listen(0, '127.0.0.1', r));
   team = `http://127.0.0.1:${jwks.address().port}`;
   wr(['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', dir]);
-  proc = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', dir, '--test-scheduled', '--var', 'LOCAL_NO_AUTH:0', '--var', `TEAM_DOMAIN:${team}`, '--var', 'POLICY_AUD:aud1', '--var', 'ALLOWED_EMAIL:Me@Example.com', '--var', 'BACKUP_CLIENT_ID:nas.access'],
+  proc = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', dir, '--test-scheduled', '--var', 'LOCAL_NO_AUTH:0', '--var', `TEAM_DOMAIN:${team}`, '--var', 'POLICY_AUD:aud1', '--var', 'ADMIN_EMAIL:Me@Example.com', '--var', 'BACKUP_CLIENT_ID:nas.access'],
     { detached: true, stdio: 'ignore', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
   for (let i = 0; ; i++) {
     try { await fetch(URL_); break; } catch { if (i > 150) throw new Error('wrangler dev が起動しません'); await new Promise((r) => setTimeout(r, 200)); }
