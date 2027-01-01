@@ -28,7 +28,7 @@ BEGIN
   SELECT RAISE(ABORT, 'log is append-only');
 END;
 
--- 管理者以外の利用者。id が帳簿番号。管理者(帳簿1)は ADMIN_EMAIL で決まるため、ここには登録しない。
+-- 管理者以外の利用者。id が帳簿番号。管理者(帳簿1)は ALLOWED_EMAIL で決まるため、ここには登録しない。
 CREATE TABLE ledgers (
   id         INTEGER PRIMARY KEY CHECK (id > 1),
   email      TEXT NOT NULL UNIQUE,
