@@ -4,9 +4,8 @@ import { ME, needsAdmin, S, setYear } from './store.js';
 
 /** 画面の名前(URLの # の後)と、表示する関数。pages/ の各ファイルが登録する */
 export const pages = {};
-// 会計年度の選択で内容が変わる項目
+// 会計年度の選択で内容が変わる項目(ホームも変わるが、どの分類にも入らないので、index.html で会計年度の上に単独で置く)
 const YEAR_NAV = [
-  ['', 'ホーム'],
   '帳簿', ['journal', '仕訳入力・仕訳帳'], ['import', 'CSV取込'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'],
   '決算', ['trial', '残高試算表'], ['kessan', '決算書'], ['tax', '消費税'],
 ];
@@ -42,6 +41,8 @@ export function route() {
   $('#who').textContent = ME.email;
   $('#alert').hidden = !attention;
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
+  $('#home').hidden = !ready;
+  if (current === '') $('#home').setAttribute('aria-current', 'page'); else $('#home').removeAttribute('aria-current');
   // ほかの項目の位置が変わらないよう、管理者用は一番下に足す
   const items = (nav) => nav.map((n) => (Array.isArray(n)
     ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>`
