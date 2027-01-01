@@ -17,7 +17,6 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #menu { display: none; }
 #nav .by-year { padding-bottom: 8px; border-radius: 0 0 0 8px; background: var(--cover-deep); }
 #nav h2 { margin: 0; padding: 4px 12px; font-size: 13px; font-weight: 700; color: #fff; }
-#nav a + h2 { margin-top: 10px; } /* ホームの下の見出し */
 #nav .by-year + section { margin-top: 14px; }
 #nav a { display: block; padding: 6px 4px 6px 12px; border-radius: 6px 0 0 6px; color: #fff; text-decoration: none; }
 #nav a:hover { background: var(--cover-deep); }
@@ -215,8 +214,7 @@ body:has(#top[hidden]) { display: block; }
   #nav section { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
   #nav .by-year { padding: 6px 0 8px; border-radius: 8px; }
   #nav h2 { grid-column: 1 / -1; padding: 4px 10px; }
-  #nav a:has(+ h2) { grid-column: 1 / -1; }
-  #nav a + h2 { margin-top: 0; }
+  #nav .by-year a:first-child { grid-column: 1 / -1; }
   #nav a { padding: 9px 4px 9px 10px; border-radius: 6px; }
   #nav .group { grid-column: 1 / -1; margin: 8px 10px 0; }
   #account { display: none; } /* 狭い画面ではメニューの一番下に出す */
