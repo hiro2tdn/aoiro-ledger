@@ -110,7 +110,8 @@ export function entryForm(root, src, done, editing = null) {
 }
 
 pages.import = () => {
-  main.innerHTML = html`<h1>CSV取込</h1>
+  main.innerHTML = html`<h1>CSV取込</h1>${caption()}
+    <p>取り込めるのは、選択中の${year}年度の仕訳だけです。ほかの年度の仕訳は、「会計年度」を選び直してから取り込んでください。</p>
     <p>ファイルを選ぶと内容を確認できます。「登録」を押すまで帳簿には記録されません。一度に取り込めるのは${C.MAX_OPS}件までです。</p>
     <p class="row"><label class="f">CSVファイル<input type="file" id="file" accept=".csv,text/csv"></label><button id="sample">見本をダウンロード</button></p>
     <div id="result" aria-live="polite"></div>
@@ -127,7 +128,7 @@ pages.import = () => {
     const buf = await file.arrayBuffer();
     let src;
     try { src = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { src = new TextDecoder('shift_jis').decode(buf); } // Excelの既定の文字コード
-    const r = C.readImport(rows, src, today());
+    const r = C.readImport(rows, src, today(), year);
     if (r.errors.length) {
       box.innerHTML = html`<p>取り込めない箇所があります。ファイルを直して、もう一度選んでください。</p>${warnBox(r.errors.slice(0, 50), 'bad')}${r.errors.length > 50 && html`<p>ほか${r.errors.length - 50}件</p>`}`.s;
       return;
@@ -139,7 +140,7 @@ pages.import = () => {
     $('#go').addEventListener('click', async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
-      if (await dialog(html`<h3>${r.entries.length}件の仕訳を登録しますか</h3><p>登録した記録は消せません。誤りは1件ずつ訂正・取消します。</p>`, { ok: '登録する' })
+      if (await dialog(html`<h3>${year}年度に${r.entries.length}件の仕訳を登録しますか</h3><p>登録した記録は消せません。誤りは1件ずつ訂正・取消します。</p>`, { ok: '登録する' })
         && await commit(r.entries.map(({ data }) => ({ kind: 'entry', op: 'create', data })), `${r.entries.length}件を登録しました`)) { location.hash = '#/journal'; return; }
       b.disabled = false;
     });
