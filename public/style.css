@@ -18,10 +18,12 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #nav .by-year { padding-bottom: 8px; border-radius: 0 0 0 8px; background: var(--cover-deep); }
 #nav h2 { margin: 0; padding: 4px 12px; font-size: 13px; font-weight: 700; color: #fff; }
 #nav .by-year + section { margin-top: 14px; }
-#nav a { display: block; padding: 6px 12px; border-radius: 6px 0 0 6px; color: #fff; text-decoration: none; }
-#nav a:hover { background: var(--cover-deep); }
+#nav a, #home { display: block; padding: 6px 12px; border-radius: 6px 0 0 6px; color: #fff; text-decoration: none; }
+#home { margin-bottom: 10px; }
+#home[hidden] { display: none; }
+#nav a:hover, #home:hover { background: var(--cover-deep); }
 #nav .by-year a:hover { background: var(--cover); }
-#nav a[aria-current], #nav .by-year a[aria-current] { background: var(--paper); color: var(--blue); font-weight: 700; }
+#home[aria-current], #nav a[aria-current], #nav .by-year a[aria-current] { background: var(--paper); color: var(--blue); font-weight: 700; }
 #nav .group { display: block; margin: 14px 12px 2px; font-size: 13px; color: #a9c1ec; }
 #top .badge { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 1.6; white-space: nowrap; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
 /* 管理者への警告。出ても会計年度やメニューの位置が動かないよう、題名の右に重ねる */
@@ -210,11 +212,12 @@ body:has(#top[hidden]) { display: block; }
   #menu { display: inline-flex; background: none; border-color: #5f83c4; color: #fff; }
   #top.open #menu { background: var(--paper); color: var(--blue); }
   #nav { display: none; order: 2; width: 100%; padding: 4px 0 8px; }
-  #top.open #nav { display: block; }
+  #home { display: none; order: 2; width: 100%; margin: 0; }
+  #top.open #nav, #top.open #home:not([hidden]) { display: block; }
   #nav section { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
   #nav .by-year { padding: 6px 0 8px; border-radius: 8px; }
   #nav h2 { grid-column: 1 / -1; padding: 4px 10px; }
-  #nav a { padding: 9px 10px; border-radius: 6px; }
+  #nav a, #home { padding: 9px 10px; border-radius: 6px; }
   #nav .group { grid-column: 1 / -1; margin: 8px 10px 0; }
   #account { display: none; } /* 狭い画面ではメニューの一番下に出す */
   #top #alert { display: none; } /* 「メニュー」のボタンに印を付ける */
