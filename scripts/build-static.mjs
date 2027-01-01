@@ -11,5 +11,8 @@ for (const e of readdirSync(root, { recursive: true, withFileTypes: true })) {
   if (!type) throw new Error(`未対応の種類のファイルです: ${path}`);
   files[`/${path}`] = { type: `${type}; charset=utf-8`, body: readFileSync(new URL(path, root), 'utf8') };
 }
+// 分割したファイルを、順番にではなくまとめて読み込ませる
+const preload = Object.keys(files).filter((p) => p.endsWith('.js')).map((p) => `<link rel="modulepreload" href="${p}">\n`).join('');
+files['/index.html'].body = files['/index.html'].body.replace('</head>', `${preload}</head>`);
 files['/'] = files['/index.html'];
 writeFileSync(new URL('../src/static.gen.js', import.meta.url), `export default ${JSON.stringify(files)};\n`);

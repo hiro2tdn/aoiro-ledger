@@ -94,7 +94,9 @@ CloudflareのWorkers BuildsでこのリポジトリをWorkerに接続してお�
 | 場所 | 内容 |
 |---|---|
 | `public/shared/core.js` | 検査、残高、消費税、決算書、検索、CSVの計算。ブラウザとサーバーで共用 |
-| `public/app.js` | 画面 |
+| `public/app.js` | 画面の入口 |
+| `public/ui/` | 画面の部品、状態と通信、メニューと画面の切り替え |
+| `public/pages/` | 各画面。新しい画面は `router.js` の `pages` に登録する |
 | `src/` | 認証、帳簿ごとのログの読み書き、利用者の登録、バックアップ |
 | `scripts/` | バックアップの検査、復元、外部への取得、画面ファイルのWorkerへの組み込み(公開時に自動実行) |
 
