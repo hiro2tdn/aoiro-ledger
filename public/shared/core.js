@@ -500,7 +500,7 @@ export function historyCsv(state, year) {
   return toCsv(rows);
 }
 
-/* ---------- 仕訳のCSV取込 ---------- */
+/* ---------- 仕訳の一括入力(CSV) ---------- */
 export const IMPORT_COLUMNS = ['取引No', '取引日', '借方科目', '借方金額', '借方税区分', '貸方科目', '貸方金額', '貸方税区分', '摘要', '取引先', '種別'];
 
 /** CSVを行ごとのセルの配列にする。line は元ファイルでの開始行。 */
@@ -537,6 +537,11 @@ export function readImport(rows, src, today, year) {
   let table;
   try { table = parseCsv(src); } catch (e) { out.errors.push(e.message); return out; }
   const head = table.shift()?.cells ?? [], missing = IMPORT_COLUMNS.filter((c) => !head.includes(c)), extra = head.filter((c) => !IMPORT_COLUMNS.includes(c));
+  // 「CSV出力」のファイルには、どれも仕訳番号の列がある。登録すると二重になるので、列の不足ではなく理由を示す
+  if (head.includes('仕訳番号')) {
+    out.errors.push('このアプリの「CSV出力」で保存したファイルです。すでに帳簿にある仕訳なので、登録できません。新しい仕訳は、見本の書式で作ってください');
+    return out;
+  }
   if (missing.length) out.errors.push(`見出しの列がありません: ${missing.join('、')}`);
   if (extra.length || new Set(head).size !== head.length) out.errors.push(`見出しに使えない列か、重複した列があります: ${(extra.length ? extra : head).join('、')}`);
   if (out.errors.length) return out;
@@ -571,7 +576,7 @@ export function readImport(rows, src, today, year) {
     }
   }
   if (!groups.length && !out.errors.length) out.errors.push('仕訳がありません');
-  if (groups.length > MAX_OPS) out.errors.push(`一度に取り込める仕訳は${MAX_OPS}件までです(${groups.length}件)`);
+  if (groups.length > MAX_OPS) out.errors.push(`一度に登録できる仕訳は${MAX_OPS}件までです(${groups.length}件)`);
   if (out.errors.length) return out;
 
   const warned = new Map();
