@@ -735,9 +735,9 @@ pages.docs = async (name, q) => {
 };
 
 /* ---------- 画面遷移 ---------- */
-// メニューは利用者用と管理者用に分け、開いている画面が属する方だけを出す。管理者用は管理者にだけ出す
+// 管理者用の項目は、管理者にだけ、利用者用の項目の下に出す
 const NAV = [['', 'ホーム'], ['new', '仕訳入力'], ['import', 'CSV取込'], '帳簿', ['journal', '仕訳帳'], ['ledger', '総勘定元帳'], ['history', '訂正・削除履歴'], '決算', ['trial', '残高試算表'], ['kessan', '決算書転記'], ['tax', '消費税'], ['assets', '減価償却資産'], '設定', ['accounts', '勘定科目'], ['years', '年度と繰越'], '書類', ['docs', 'システム関係書類'], ['docs/operation-manual', '操作説明書'], ['data', '帳簿データの控え']];
-const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], '書類', ['docs/backup-restore?admin', '復元手順']];
+const ADMIN_NAV = ['管理者メニュー', ['users', '利用者'], ['backup', 'バックアップ'], ['docs/backup-restore?admin', '復元手順']];
 function notFound() { main.innerHTML = '<h1>見つかりません</h1><p><a href="#/">ホームへ戻る</a></p>'; }
 function setYear(y) { year = y; localStorage.setItem('year', y); $('#year').value = y; }
 // 狭い画面ではメニューを折りたたむ
@@ -753,21 +753,18 @@ function route() {
   // 書類は利用者用の画面。管理者メニューから開いたときだけ ?admin を付けて区別する
   const current = query === 'admin' ? `${path}?admin` : path === 'docs/operation-manual' ? path : { entry: 'journal', edit: 'journal', log: 'history' }[name] ?? name;
   const admin = ME.admin && ADMIN_NAV.some((n) => n[0] === current);
-  // 管理者が対応する異常は、利用者用の画面には内容を出さず、印だけを付ける
-  const attention = !admin && ready && needsAdmin();
+  // 管理者が対応する異常は、ほかの画面には内容を出さず、印だけを付ける
+  const attention = ready && needsAdmin();
   $('#top').hidden = !ready && !admin;
-  // 利用者用と管理者用を切り替えたときは、続けて選べるよう開いたままにする
-  menu($('#top').classList.contains('open') && admin !== $('#top').classList.contains('admin'));
-  $('#top').classList.toggle('admin', admin);
+  $('#top').classList.toggle('setup', !ready);
+  menu(false);
   account(false);
   $('#who').textContent = ME.email;
-  $('.brand').href = admin ? '#/users' : '#/';
+  $('#alert').hidden = !attention;
   $('#menu').innerHTML = html`メニュー${attention && html`<span class="badge" aria-label="管理者の確認が必要">!</span>`}`.s;
-  // 切り替えても位置が動かないよう、内容の変わるメニューや会計年度より上に置く
-  $('#switch').hidden = !ME.admin;
-  $('#switch').href = admin ? '#/' : mismatch || attention ? '#/backup' : '#/users';
-  $('#switch').innerHTML = html`${admin ? '利用者メニューへ戻る' : '管理者メニューへ'}${attention && html`<span class="badge">要確認</span>`}`.s;
-  $('#nav').innerHTML = html`${(admin ? ADMIN_NAV : NAV).map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}</a>` : html`<span class="group">${n}</span>`))}`.s;
+  // ほかの項目の位置が変わらないよう、管理者用は一番下に足す
+  const nav = [...(ready ? NAV : []), ...(ME.admin ? ADMIN_NAV : [])];
+  $('#nav').innerHTML = html`${nav.map((n) => (Array.isArray(n) ? html`<a href="#/${n[0]}" ${new Safe(n[0] === current ? 'aria-current="page"' : '')}>${n[1]}${n[0] === 'backup' && attention && html`<span class="badge">要確認</span>`}</a>` : html`<span class="group">${n}</span>`))}`.s;
   const denied = !ME.admin && ['users', 'backup'].includes(name); // サーバーでも拒否する
   (ready || admin ? (Object.hasOwn(pages, name) && name !== 'setup' && !denied ? pages[name] : notFound) : pages.setup)(rest.map(decodeURIComponent).join('/') || undefined, new URLSearchParams(query));
 }

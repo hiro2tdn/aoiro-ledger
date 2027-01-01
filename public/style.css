@@ -18,10 +18,10 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #nav a:hover { background: var(--cover-deep); }
 #nav a[aria-current] { background: var(--paper); color: var(--blue); font-weight: 700; }
 #nav .group { display: block; margin: 14px 12px 2px; font-size: 13px; color: #a9c1ec; }
-#switch { display: block; margin: 0 14px 16px 10px; padding: 6px 8px; border: 1px solid #5f83c4; border-radius: 6px; font-size: 14px; color: #fff; text-align: center; text-decoration: none; }
-#switch[hidden] { display: none; }
-#switch:hover { background: var(--cover-deep); }
 #top .badge { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 1.6; white-space: nowrap; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
+/* 管理者への警告。出ても会計年度やメニューの位置が動かないよう、題名の右に重ねる */
+#alert { position: absolute; top: 28px; right: 56px; margin: 0; text-decoration: none; }
+#alert[hidden] { display: none; }
 /* ログイン中のアカウント: 普段はアイコンだけにし、押したときに開く */
 #account { position: absolute; top: 20px; right: 14px; width: 36px; height: 36px; padding: 0; border-color: transparent; border-radius: 50%; background: none; color: var(--cover-ink); }
 #account:hover, #account[aria-expanded=true] { background: var(--cover-deep); border-color: #5f83c4; color: #fff; }
@@ -29,7 +29,7 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.65 "
 #account[aria-expanded=true] + .who { display: block; }
 .who span { display: block; color: var(--ink); overflow-wrap: anywhere; }
 .who a { display: inline-block; padding: 6px 0 2px; }
-#top.admin .year { display: none; } /* 管理者用の画面は年度によらない */
+#top.setup .year { display: none; } /* 帳簿を作る前は年度がない */
 
 /* 紙面 */
 main { padding: 32px 40px 72px; max-width: 1240px; width: 100%; outline: none; }
@@ -203,11 +203,10 @@ body:has(#top[hidden]) { display: block; }
   #nav a { padding: 9px 10px; border-radius: 6px; }
   #nav .group { grid-column: 1 / -1; margin: 8px 10px 0; }
   #account { display: none; } /* 狭い画面ではメニューの一番下に出す */
+  #top #alert { display: none; } /* 「メニュー」のボタンに印を付ける */
   #top .who { display: none; position: static; order: 3; width: 100%; padding: 10px 10px 4px; border-top: 1px solid #5f83c4; border-radius: 0; background: none; box-shadow: none; color: inherit; }
   #top.open .who { display: block; }
   .who span, .who a { color: #fff; }
-  #switch { display: none; order: 1; width: 100%; margin: 2px 0 0; padding-block: 9px; }
-  #top.open #switch:not([hidden]) { display: block; }
   main { padding: 22px 16px 72px; }
   body:has(#top[hidden]) main { padding: 24px 18px; }
   h1 { font-size: 23px; }
